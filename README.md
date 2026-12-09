@@ -1,21 +1,21 @@
-# Basketly — Supermarket Basket Insights
+# Basketly — Supermarket Basket Analytics
 
-A custom responsive web dashboard for exploring supermarket basket data. The
-browser UI is served by FastAPI, while FastAPI provides authenticated analytics
-and record-management routes. Supabase PostgreSQL is the application's only
-database.
+A responsive basket analytics application with a FastAPI backend, browser
+dashboard and Supabase PostgreSQL database.
 
-## Source code
+## Project structure
 
 | Path | What's inside |
 | --- | --- |
 | [`main.py`](main.py) | FastAPI entry point |
-| [`basket_app/`](basket_app/) | Python API, authentication, database models, CSV processing, and [the recommendation algorithm](basket_app/analytics.py) |
+| [`basket_app/`](basket_app/) | API, authentication, database models, CSV processing and recommendations |
 | [`frontend/`](frontend/) | Dashboard HTML, CSS, and JavaScript |
-| [`migrations/`](migrations/) | Alembic configuration and PostgreSQL schema migration |
-| [`tests/`](tests/) | Python unit and integration tests |
-| [`validate_recommendations.py`](validate_recommendations.py) | Ten-fold and five-fold evaluation used in the report |
-| [`export_cleaned_data.py`](export_cleaned_data.py) and [`generate_report.py`](generate_report.py) | Scripts that regenerate the cleaned CSV and Word report |
+| [`migrations/`](migrations/) | Alembic PostgreSQL schema migrations |
+| [`tests/`](tests/) | Unit and database integration tests |
+| [`data/`](data/) | Source dataset and analysis outputs |
+| [`docs/architecture.svg`](docs/architecture.svg) | Application architecture |
+| [`validate_recommendations.py`](validate_recommendations.py) | Reproducible recommendation evaluation |
+| [`export_cleaned_data.py`](export_cleaned_data.py) | Clean and export the source dataset |
 
 ## Run locally
 
@@ -161,34 +161,22 @@ Alembic migrations. Integration tests recreate the application tables. Set
 `SUPABASE_TEST_DB_URL` only to a disposable local PostgreSQL database or a
 separate Supabase test project. The integration tests are skipped if it is unset.
 
-Five fresh suite runs each passed 38 tests, including 12 local tests and 26
-integration tests against isolated PostgreSQL 17.11. Collaboration tests
-cover invitation, role changes and removal, assignment filters, comments,
-mentions, administrator review and isolation between lists.
+Collaboration tests cover invitation, role changes and removal, assignment
+filters, comments, mentions, administrator review and isolation between lists.
 The 10-fold evaluation groups baskets by member and rebuilds the graph and
 popularity baseline for each training split. The baseline led in all ten folds.
 Mean Hit@5 was **35.80% for the graph** and **37.52% for the baseline**.
-The evaluation script writes `data/recommendation_cross_validation.csv`.
-The five-fold run writes `data/recommendation_cross_validation_5_fold.csv`.
+Run the evaluation commands above to regenerate the fold-level CSV outputs in
+`data/`.
 
-## Report and deliverables
+## Data tools
 
-- [PAI_Basket_Analytics_Report.docx](PAI_Basket_Analytics_Report.docx) contains the
-  project report. Section 4 shows the co-purchase SQL query and its output, and
-  Section 6 explains the most and least frequently purchased items. The
-  appendices contain figures, test and security evidence, and fold-by-fold results.
-- `screenshots/` contains the original figure assets and captured test output.
-- `migrations/` contains the PostgreSQL schema revisions through `0004_shared_tasks`.
-- `data/` contains the coursework CSV, the cleaned export and the evaluation results.
-
-Regenerate the cleaned export and Word report from the project directory.
+Regenerate the cleaned dataset from the source CSV:
 
 ```bash
 python export_cleaned_data.py
-python generate_report.py
 ```
 
 The cleaned export contains one row per member, date and item, with a `quantity`
 column for repeated source rows. The browser's Explore page exports the current
-filtered database rows. The Word generator uses the saved screenshots and checks
-the coursework's 2,800-word limit for the main report.
+filtered database rows.
