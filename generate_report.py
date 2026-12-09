@@ -8,6 +8,7 @@ from statistics import mean, stdev
 from docx import Document as create_document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.document import Document as DocumentType
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
@@ -21,6 +22,7 @@ from validate_recommendations import FOLDS, SEED, evaluate
 PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_CSV = PROJECT_ROOT / "data" / "Supermarket_dataset_PAI.csv"
 OUTPUT_PATH = PROJECT_ROOT / "PAI_Basket_Analytics_Report.docx"
+GITHUB_REPOSITORY_URL = "https://github.com/Sid-240202/PAI_Individual_assesment"
 BLUE = RGBColor(31, 78, 121)
 MAX_MAIN_WORDS = 2800
 MAX_IMAGE_HEIGHT = Inches(4.0)
@@ -180,6 +182,18 @@ def build_report() -> int:
         paragraph = document.add_paragraph(text)
         paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
         main_text.append(text)
+    repository = document.add_paragraph("GitHub repository ")
+    repository.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    link = OxmlElement("w:hyperlink")
+    relation = repository.part.relate_to(GITHUB_REPOSITORY_URL, RT.HYPERLINK, is_external=True)
+    link.set(qn("r:id"), relation)
+    link.set(qn("w:history"), "1")
+    link_run = repository.add_run(GITHUB_REPOSITORY_URL)
+    link_run.font.color.rgb = BLUE
+    link_run.underline = True
+    link.append(link_run._r)
+    repository._p.append(link)
+    main_text.append(f"GitHub repository {GITHUB_REPOSITORY_URL}")
     word_count_paragraph = document.add_paragraph("Main report word count: calculating…")
     word_count_paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
     document.add_page_break()
