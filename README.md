@@ -1,32 +1,34 @@
 # Basketly — Supermarket Basket Analytics
 
-A responsive basket analytics application with a FastAPI backend, browser
-dashboard and Supabase PostgreSQL database.
+Basketly implements the WM9QF-15 Supermarket Basket Data Management and AI-Ready Analytics System with FastAPI, a browser dashboard and Supabase PostgreSQL.
 
-## Project structure
+## Repository map
 
-| Path | What's inside |
+This map follows the same areas as Appendix D of the reflective report.
+
+| Area | Files and purpose |
 | --- | --- |
-| [`main.py`](main.py) | FastAPI entry point |
-| [`basket_app/`](basket_app/) | API, authentication, database models, CSV processing and recommendations |
-| [`frontend/`](frontend/) | Dashboard HTML, CSS, and JavaScript |
-| [`migrations/`](migrations/) | Alembic PostgreSQL schema migrations |
-| [`tests/`](tests/) | Unit and database integration tests |
-| [`data/`](data/) | Source dataset and analysis outputs |
-| [`docs/architecture.svg`](docs/architecture.svg) | Application architecture |
-| [`validate_recommendations.py`](validate_recommendations.py) | Reproducible recommendation evaluation |
-| [`export_cleaned_data.py`](export_cleaned_data.py) | Clean and export the source dataset |
+| Setup and startup | [`main.py`](main.py) exposes the app in [`basket_app/main.py`](basket_app/main.py). [`requirements.txt`](requirements.txt) lists runtime and test dependencies. [`.env.example`](.env.example) is the configuration template. |
+| Dashboard | [`frontend/index.html`](frontend/index.html) and [`frontend/static/`](frontend/static/) contain the dashboard HTML, CSS and JavaScript. |
+| API and accounts | [`basket_app/api.py`](basket_app/api.py) serves basket data and analytics. [`auth.py`](basket_app/auth.py), [`schemas.py`](basket_app/schemas.py), [`security.py`](basket_app/security.py), [`admin_setup.py`](basket_app/admin_setup.py) and [`personal_data.py`](basket_app/personal_data.py) cover account operations, validation, tokens and private uploads. |
+| Team tasks | [`basket_app/tasks.py`](basket_app/tasks.py), [`basket_app/task_service.py`](basket_app/task_service.py) and [`frontend/static/tasks.js`](frontend/static/tasks.js) implement lists, permissions, assignments and comments. |
+| Database | [`basket_app/database.py`](basket_app/database.py), [`models.py`](basket_app/models.py) and [`repositories.py`](basket_app/repositories.py) manage sessions, tables and queries. [`alembic.ini`](alembic.ini) and [`migrations/versions/`](migrations/versions/) configure revisions 0001 to 0004. |
+| Cleaning and ranking | [`basket_app/pipeline.py`](basket_app/pipeline.py), [`basket_app/analytics.py`](basket_app/analytics.py) and [`export_cleaned_data.py`](export_cleaned_data.py) clean basket lines, rank co-purchases and export the results. |
+| Inputs and evaluation | [`data/`](data/) contains the [supplied CSV](data/Supermarket_dataset_PAI.csv), [cleaned export](data/cleaned_basket_items.csv), [ten-fold results](data/recommendation_cross_validation.csv) and [five-fold results](data/recommendation_cross_validation_5_fold.csv). [`validate_recommendations.py`](validate_recommendations.py) reproduces the evaluation. |
+| Verification | [`tests/`](tests/) contains the unit and PostgreSQL integration tests. [`screenshots/`](screenshots/) holds report figures and test evidence. [`docs/architecture.svg`](docs/architecture.svg) shows how the application components connect. |
+| Report source | [`generate_report.py`](generate_report.py) builds the Word report from the tracked data and figures. |
 
 ## Run locally
 
-Use Python 3.10 or later and a Supabase PostgreSQL database.
+From the repository root, use Python 3.10 or later and a Supabase PostgreSQL database.
 
 ```bash
-python -m venv .venv
+python3 --version
+python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 cp .env.example .env
-# Set SUPABASE_DB_URL and PAI_SECRET_KEY in .env before the next two commands.
+# Set SUPABASE_DB_URL and PAI_SECRET_KEY in .env before running the migration.
 alembic upgrade head
 uvicorn main:app --reload
 ```
@@ -34,7 +36,47 @@ uvicorn main:app --reload
 Open `http://127.0.0.1:8000`. Create an account and sign in. The API docs are
 available at `http://127.0.0.1:8000/docs`. New and existing accounts start with
 analyst access when the role migration is applied. Sign-in uses the application's
-own account table and tokens.
+own account table and tokens. See [Configuration and secrets](#configuration-and-secrets)
+for help filling in the template.
+
+## Verify and reproduce the results
+
+Run the test command from the repository root.
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+For all 38 tests, set `SUPABASE_TEST_DB_URL` in `.env` to a disposable
+PostgreSQL database that is separate from the application database.
+The integration tests recreate tables in that test database. Leaving the
+setting blank runs the 12 database-free tests and skips the 26 integration tests.
+
+The commands from Appendix C.3 regenerate the cleaned CSV and evaluation outputs
+in [`data/`](data/).
+
+```bash
+python export_cleaned_data.py
+python validate_recommendations.py
+python validate_recommendations.py --folds 5
+```
+
+The cleaned export contains one row per member, date and item, with a `quantity`
+column for repeated source rows. The evaluation holds each member's baskets in
+the same fold and rebuilds both rankings per training split. The popularity
+baseline led in all ten folds, with mean Hit@5 of **37.52%** versus **35.80%**
+for the co-purchase graph.
+
+To regenerate the report, install its optional dependency and run the generator.
+
+```bash
+python -m pip install 'python-docx>=1.2,<2'
+python generate_report.py
+```
+
+The Word report is generated in the ignored `submission/` directory.
+
+## App workflows
 
 ### Accounts and workspace access
 
@@ -145,38 +187,3 @@ All signed-in users share the coursework dataset. The source does not include
 prices, revenue, store, demographic, payment or receipt-ID information, so the
 application does not infer those measures or distinguish multiple same-day
 visits by a member.
-
-## Testing and evaluation
-
-```bash
-python -m unittest discover -s tests -v
-python validate_recommendations.py
-python validate_recommendations.py --folds 5
-```
-
-The database-free tests cover CSV validation, configuration, password security
-and frontend assets. Integration tests cover authentication, HTTP error
-responses, PostgreSQL CRUD, filtering, parameter binding, recommendations and
-Alembic migrations. Integration tests recreate the application tables. Set
-`SUPABASE_TEST_DB_URL` only to a disposable local PostgreSQL database or a
-separate Supabase test project. The integration tests are skipped if it is unset.
-
-Collaboration tests cover invitation, role changes and removal, assignment
-filters, comments, mentions, administrator review and isolation between lists.
-The 10-fold evaluation groups baskets by member and rebuilds the graph and
-popularity baseline for each training split. The baseline led in all ten folds.
-Mean Hit@5 was **35.80% for the graph** and **37.52% for the baseline**.
-Run the evaluation commands above to regenerate the fold-level CSV outputs in
-`data/`.
-
-## Data tools
-
-Regenerate the cleaned dataset from the source CSV:
-
-```bash
-python export_cleaned_data.py
-```
-
-The cleaned export contains one row per member, date and item, with a `quantity`
-column for repeated source rows. The browser's Explore page exports the current
-filtered database rows.
