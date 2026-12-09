@@ -1,3 +1,4 @@
+import argparse
 import csv
 import random
 from collections import Counter, defaultdict
@@ -14,6 +15,7 @@ SEED = 42
 LIMIT = 5
 DATASET = ROOT / "data" / "Supermarket_dataset_PAI.csv"
 RESULTS = ROOT / "data" / "recommendation_cross_validation.csv"
+FIVE_FOLD_RESULTS = ROOT / "data" / "recommendation_cross_validation_5_fold.csv"
 
 
 @dataclass(frozen=True)
@@ -37,19 +39,19 @@ class FoldResult:
         return self.baseline_hits / self.queries
 
 
-def evaluate() -> list[FoldResult]:
+def evaluate(folds: int = FOLDS) -> list[FoldResult]:
     cleaned = DataCleaner().clean(DataLoader().load(DATASET))
     transactions: dict[int, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
     for row in cleaned.items:
         transactions[row.member_number][row.purchase_date].append(row.item_name)
 
     members = sorted(transactions)
-    if len(members) < FOLDS:
-        raise ValueError(f"At least {FOLDS} members are required for validation.")
+    if not 2 <= folds <= len(members):
+        raise ValueError(f"Choose between 2 and {len(members)} folds.")
     random.Random(SEED).shuffle(members)
     results = []
-    for index in range(FOLDS):
-        test_members = set(members[index::FOLDS])
+    for index in range(folds):
+        test_members = set(members[index::folds])
         train = []
         test = []
         for member, baskets in transactions.items():
@@ -100,8 +102,12 @@ def evaluate() -> list[FoldResult]:
 
 
 def main() -> None:
-    results = evaluate()
-    with RESULTS.open("w", encoding="utf-8", newline="") as output:
+    parser = argparse.ArgumentParser(description="Evaluate item recommendations on held-out members.")
+    parser.add_argument("--folds", type=int, choices=(5, FOLDS), default=FOLDS)
+    folds = parser.parse_args().folds
+    results = evaluate(folds)
+    destination = FIVE_FOLD_RESULTS if folds == 5 else RESULTS
+    with destination.open("w", encoding="utf-8", newline="") as output:
         writer = csv.DictWriter(output, fieldnames=list(asdict(results[0])), lineterminator="\n")
         writer.writeheader()
         writer.writerows(asdict(result) for result in results)
@@ -110,7 +116,7 @@ def main() -> None:
     for row in results:
         print(f"{row.fold:>4}  {row.test_baskets:>12,}  {row.queries:>7,}  "
               f"{row.graph_rate:>11.2%}  {row.baseline_rate:>16.2%}")
-    print(f"Wrote {RESULTS.relative_to(ROOT)}")
+    print(f"Wrote {destination.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

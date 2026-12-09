@@ -7,7 +7,10 @@ from sqlalchemy.orm import Session
 from .database import get_db
 from .models import User
 from .repositories import UserRepository
-from .schemas import AccountAction, AccountAuditResponse, PasswordChange, TokenResponse, UserCreate, UserResponse
+from .schemas import (
+    AccountAction, AccountAuditResponse, AccountOverview, AuditAction, PasswordChange,
+    TokenResponse, UserCreate, UserResponse,
+)
 from .security import (
     ACCESS_TOKEN_MINUTES,
     create_access_token,
@@ -144,11 +147,19 @@ def list_accounts(
     return UserRepository(db).accounts(search, limit, offset)
 
 
+@auth_router.get("/admin/overview", response_model=AccountOverview, dependencies=[Depends(require_admin)])
+def account_overview(db: Session = Depends(get_db)) -> dict[str, int]:
+    return UserRepository(db).account_overview()
+
+
 @auth_router.get("/admin/audit", response_model=list[AccountAuditResponse], dependencies=[Depends(require_admin)])
 def list_account_audit(
-    limit: int = Query(default=25, ge=1, le=100), db: Session = Depends(get_db)
+    target_id: int | None = Query(default=None, gt=0),
+    action: AuditAction | None = None,
+    limit: int = Query(default=25, ge=1, le=100),
+    db: Session = Depends(get_db),
 ):
-    return UserRepository(db).audit_events(limit)
+    return UserRepository(db).audit_events(limit, target_id=target_id, action=action)
 
 
 @auth_router.post("/admin/users/{user_id}/actions", response_model=UserResponse)

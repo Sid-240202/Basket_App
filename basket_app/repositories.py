@@ -1,12 +1,12 @@
 from collections import defaultdict
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy import and_, delete, distinct, func, select, text
 from sqlalchemy.orm import Session, aliased
 
 from .analytics import ItemCooccurrenceGraph
-from .models import AccountAuditEvent, BasketItem, BasketTransaction, Item, Member, User
+from .models import AccountAuditEvent, BasketItem, BasketTransaction, Item, Member, User, utc_now
 from .pipeline import BasketItem as CleanBasketItem
 
 
@@ -47,8 +47,29 @@ class UserRepository:
             )
         return list(self.session.scalars(statement))
 
-    def audit_events(self, limit: int) -> list[AccountAuditEvent]:
+    def account_overview(self) -> dict[str, int]:
+        active, blocked = self.session.execute(
+            select(func.count().filter(User.is_active), func.count().filter(User.is_active.is_(False)))
+            .where(User.role == "user")
+        ).one()
+        recent = self.session.scalar(select(func.count()).select_from(AccountAuditEvent).where(
+            AccountAuditEvent.created_at >= utc_now() - timedelta(days=7),
+            AccountAuditEvent.action.in_(("block", "unblock", "revoke_sessions")),
+        ))
+        return {
+            "active_analysts": active,
+            "blocked_analysts": blocked,
+            "moderation_actions_last_7_days": recent,
+        }
+
+    def audit_events(
+        self, limit: int, *, target_id: int | None = None, action: str | None = None
+    ) -> list[AccountAuditEvent]:
         statement = select(AccountAuditEvent).order_by(AccountAuditEvent.id.desc()).limit(limit)
+        if target_id is not None:
+            statement = statement.where(AccountAuditEvent.target_id == target_id)
+        if action is not None:
+            statement = statement.where(AccountAuditEvent.action == action)
         return list(self.session.scalars(statement))
 
     def record_account_change(
@@ -218,13 +239,11 @@ class BasketRepository:
         right = aliased(BasketItem)
         left_item = aliased(Item)
         right_item = aliased(Item)
+        item_a = func.least(left_item.item_name, right_item.item_name).label("item_a")
+        item_b = func.greatest(left_item.item_name, right_item.item_name).label("item_b")
         shared_baskets = func.count(distinct(left.transaction_id)).label("baskets_together")
         statement = (
-            select(
-                left_item.item_name.label("item_a"),
-                right_item.item_name.label("item_b"),
-                shared_baskets,
-            )
+            select(item_a, item_b, shared_baskets)
             .select_from(left)
             .join(
                 right,
@@ -241,7 +260,7 @@ class BasketRepository:
                 left_item.item_name,
                 right_item.item_name,
             )
-            .order_by(shared_baskets.desc(), left_item.item_name, right_item.item_name)
+            .order_by(shared_baskets.desc(), item_a, item_b)
             .limit(limit)
         )
         return [dict(row) for row in self.session.execute(statement).mappings()]

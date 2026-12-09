@@ -167,6 +167,58 @@ class AuthenticationApiTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 422)
 
+    def test_admin_import_supports_all_analyst_analytics_and_filters(self) -> None:
+        _, admin = self._account("import_admin", admin=True)
+        _, analyst = self._account("read_only_analyst")
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "baskets.csv"
+            source.write_text(
+                "Member_number,Date,itemDescription\n"
+                "11,01-01-2015,whole milk\n11,01-01-2015,whole milk\n11,01-01-2015,bread\n"
+                "12,02-02-2015,whole milk\n12,02-02-2015,apple\ninvalid,01-01-2015,pear\n",
+                encoding="utf-8",
+            )
+            with patch("basket_app.api.DEFAULT_CSV", source):
+                imported = self.client.post("/api/import", headers=admin)
+        self.assertEqual(imported.status_code, 200, imported.text)
+        self.assertEqual(imported.json()["repeated_rows"], 1)
+        self.assertEqual(imported.json()["rejected_rows"], 1)
+        expected = {
+            "/api/summary": {"records": 5, "baskets": 2, "items": 3, "members": 2},
+            "/api/items": ["apple", "bread", "whole milk"],
+            "/api/members": [11, 12],
+            "/api/analytics/top-items?limit=1": [{"item_name": "whole milk", "purchases": 3}],
+            "/api/analytics/top-items?limit=1&descending=false": [{"item_name": "apple", "purchases": 1}],
+            "/api/analytics/active-members?limit=1": [{"member_number": 11, "baskets": 1, "purchases": 3}],
+            "/api/analytics/monthly-activity": [{"month": "2015-01", "baskets": 1}, {"month": "2015-02", "baskets": 1}],
+            "/api/analytics/daily-activity": [{"date": "2015-01-01", "baskets": 1}, {"date": "2015-02-02", "baskets": 1}],
+            "/api/analytics/basket-sizes": [{"basket_size": 2, "basket_count": 1}, {"basket_size": 3, "basket_count": 1}],
+            "/api/analytics/common-pairs?limit=1": [{"item_a": "apple", "item_b": "whole milk", "baskets_together": 1}],
+            "/api/analytics/recommendations?item_name=whole%20milk": [
+                {"item_name": "apple", "baskets_together": 1}, {"item_name": "bread", "baskets_together": 1},
+            ],
+        }
+        for route, value in expected.items():
+            with self.subTest(route=route):
+                result = self.client.get(route, headers=analyst)
+                self.assertEqual(result.status_code, 200, result.text)
+                self.assertEqual(result.json(), value)
+        records = self.client.get("/api/records", headers=analyst, params={
+            "member_number": 11, "item_name": "milk", "start_date": "2015-01-01",
+            "end_date": "2015-01-01", "min_basket_size": 3,
+        }).json()
+        self.assertEqual([(row["item_name"], row["quantity"]) for row in records], [("whole milk", 2)])
+        first = self.client.get("/api/records?limit=1", headers=analyst).json()
+        second = self.client.get("/api/records?limit=1&offset=1", headers=analyst).json()
+        self.assertEqual(len(first), 1)
+        self.assertEqual(len(second), 1)
+        self.assertNotEqual(first, second)
+        for name in ("popular-items", "monthly-baskets", "active-members"):
+            with self.subTest(query=name):
+                result = self.client.get(f"/api/queries/{name}", headers=analyst)
+                self.assertEqual(result.status_code, 200, result.text)
+                self.assertTrue(result.json()["rows"])
+
     def test_invalid_requests_return_http_errors_without_mutating_baskets(self) -> None:
         account = {
             "username": "validation_user",
@@ -215,6 +267,7 @@ class AuthenticationApiTests(unittest.TestCase):
             ("PATCH", "/api/purchases/1/1", {"quantity": 1}),
             ("DELETE", "/api/purchases/1/1", None),
             ("GET", "/auth/admin/users", None),
+            ("GET", "/auth/admin/overview", None),
             ("GET", "/auth/admin/audit", None),
             ("POST", f"/auth/admin/users/{account_id}/actions", {"action": "unblock", "reason": "test reason"}),
         ):
@@ -249,6 +302,9 @@ class AuthenticationApiTests(unittest.TestCase):
         admin_id, admin = self._account("admin", admin=True)
         analyst_id, analyst = self._account("target")
         self.assertEqual(self.client.get("/auth/admin/users?search=target", headers=admin).json()[0]["id"], analyst_id)
+        self.assertEqual(self.client.get("/auth/admin/overview", headers=admin).json(), {
+            "active_analysts": 1, "blocked_analysts": 0, "moderation_actions_last_7_days": 0,
+        })
         path = f"/auth/admin/users/{analyst_id}/actions"
         self.assertEqual(self.client.post(f"/auth/admin/users/{admin_id}/actions", headers=admin, json={
             "action": "block", "reason": "test isolation",
@@ -263,10 +319,20 @@ class AuthenticationApiTests(unittest.TestCase):
             if action == "block":
                 login = self.client.post("/auth/login", data={"username": "target", "password": "test-only-password"})
                 self.assertEqual(login.status_code, 401)
+                self.assertEqual(self.client.get("/auth/admin/overview", headers=admin).json()["blocked_analysts"], 1)
         self.assertEqual(self.client.get("/auth/me", headers=restored).status_code, 401)
         events = self.client.get("/auth/admin/audit", headers=admin).json()
         self.assertEqual([event["action"] for event in events], ["revoke_sessions", "unblock", "block"])
         self.assertTrue(all(event["actor_id"] == admin_id and event["target_id"] == analyst_id for event in events))
+        filtered = self.client.get("/auth/admin/audit", headers=admin, params={
+            "target_id": analyst_id, "action": "block",
+        })
+        self.assertEqual(filtered.json(), [events[-1]])
+        self.assertEqual(self.client.get(f"/auth/admin/audit?target_id={admin_id}", headers=admin).json(), [])
+        self.assertEqual(self.client.get("/auth/admin/audit?action=invalid", headers=admin).status_code, 422)
+        self.assertEqual(self.client.get("/auth/admin/overview", headers=admin).json(), {
+            "active_analysts": 1, "blocked_analysts": 0, "moderation_actions_last_7_days": 3,
+        })
 
 
 AuthenticationApiTests = unittest.skipUnless(

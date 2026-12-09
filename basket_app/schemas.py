@@ -54,6 +54,15 @@ class AccountAuditResponse(BaseModel):
     created_at: datetime
 
 
+AuditAction = Literal["block", "unblock", "revoke_sessions", "password_changed", "admin_granted"]
+
+
+class AccountOverview(BaseModel):
+    active_analysts: int
+    blocked_analysts: int
+    moderation_actions_last_7_days: int
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"

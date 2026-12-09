@@ -37,21 +37,21 @@
             <button type="button" class="auth-tab is-active" data-auth="login" role="tab" aria-selected="true">Sign in</button>
             <button type="button" class="auth-tab" data-auth="register" role="tab" aria-selected="false">Create account</button>
           </div>
-          <form id="login-form" class="auth-form">
+          <form id="login-form" class="auth-form" method="post" action="/auth/login">
             <label for="login-identifier">Username or email</label>
             <input id="login-identifier" name="identifier" autocomplete="username" placeholder="you@example.com" required>
             <label for="login-password">Password</label>
             <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Your password" required>
-            <button class="button button-dark button-wide" type="submit">Sign in <span aria-hidden="true">↗</span></button>
+            <button class="button button-dark button-wide" type="submit" disabled>Sign in <span aria-hidden="true">↗</span></button>
           </form>
-          <form id="register-form" class="auth-form is-hidden">
+          <form id="register-form" class="auth-form is-hidden" method="post" action="/auth/register">
             <label for="register-username">Username</label>
             <input id="register-username" name="username" autocomplete="username" minlength="3" maxlength="64" placeholder="e.g. alex_basket" required>
             <label for="register-email">Email address</label>
             <input id="register-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
             <label for="register-password">Password <span class="label-hint">12 characters minimum</span></label>
             <input id="register-password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" placeholder="Create a password" required>
-            <button class="button button-dark button-wide" type="submit">Create account <span aria-hidden="true">↗</span></button>
+            <button class="button button-dark button-wide" type="submit" disabled>Create account <span aria-hidden="true">↗</span></button>
           </form>
           <p id="auth-message" class="form-message" role="status"></p>
           <p class="auth-privacy">Your workspace is protected. Account credentials are never shared.</p>
@@ -172,7 +172,7 @@
               <article class="panel account-panel">
                 <h2>Change password</h2>
                 <p>Changing your password signs you out on all devices.</p>
-                <form id="password-form" class="stacked-form">
+                <form id="password-form" class="stacked-form" method="post" action="/auth/me/password">
                   <label>Current password<input name="current_password" type="password" autocomplete="current-password" maxlength="128" required></label>
                   <label>New password<input name="new_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
                   <label>Confirm new password<input name="confirm_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
@@ -196,6 +196,18 @@
               <p>Item occurrences count purchased units. Basket counts group records by member and date. Co-purchase counts describe observed patterns. Use them to form questions and compare them with overall popularity before drawing conclusions.</p>
               <h2>Secure your account</h2>
               <p>Open Settings to change your password. If you suspect someone accessed your account, change your password and contact a workspace administrator.</p>
+              <h2>What each role can do</h2>
+              <div class="table-wrap"><table>
+                <thead><tr><th scope="col">Feature</th><th scope="col">Analyst</th><th scope="col">Administrator</th></tr></thead>
+                <tbody>
+                  <tr><th scope="row">Explore and export basket analytics</th><td>Yes</td><td>Yes</td></tr>
+                  <tr><th scope="row">View your profile and change your password</th><td>Yes</td><td>Yes</td></tr>
+                  <tr><th scope="row">Import data and edit baskets</th><td>No</td><td>Yes</td></tr>
+                  <tr><th scope="row">Moderate accounts and review audit events</th><td>No</td><td>Yes</td></tr>
+                </tbody>
+              </table></div>
+              <h2>Account privacy</h2>
+              <p>Your profile shows your username, email and role. Administrators can see account identities and security events to manage access. Passwords are stored as hashes and are never shown in the dashboard. Account identity is separate from member numbers in the basket dataset.</p>
               <div data-admin-only class="is-hidden">
                 <h2>Admin instructions</h2>
                 <p>Use Admin accounts to search users, block or unblock an analyst, or revoke their sessions. Record a brief reason for each action and review the audit history. Use Manage baskets for data changes and Refresh dataset to reload the supplied CSV.</p>
@@ -205,6 +217,11 @@
 
           <section class="page-view is-hidden" data-page="admin">
             <div class="page-heading"><h1>Admin accounts</h1></div>
+            <div class="account-overview" aria-label="Account overview">
+              <article class="panel"><h2>Active analysts</h2><strong id="active-analysts">—</strong></article>
+              <article class="panel"><h2>Blocked analysts</h2><strong id="blocked-analysts">—</strong></article>
+              <article class="panel"><h2>Moderation actions</h2><strong id="recent-moderation-actions">—</strong><p>Last 7 days</p></article>
+            </div>
             <article class="panel account-panel">
               <h2>Accounts</h2>
               <form id="account-search" class="manage-filters">
@@ -217,6 +234,16 @@
             </article>
             <article class="panel account-panel audit-panel">
               <h2>Recent account activity</h2>
+              <form id="audit-filters" class="audit-filters">
+                <label>Account ID<input name="target_id" type="number" min="1" step="1" placeholder="All accounts"></label>
+                <label>Action<select name="action">
+                  <option value="">All actions</option><option value="block">Blocked</option>
+                  <option value="unblock">Unblocked</option><option value="revoke_sessions">Sessions revoked</option>
+                  <option value="password_changed">Password changed</option><option value="admin_granted">Admin granted</option>
+                </select></label>
+                <button class="button button-outline button-small" type="submit">Filter activity</button>
+                <button id="clear-audit-filters" class="button button-outline button-small" type="button">Clear</button>
+              </form>
               <div id="account-audit" class="table-wrap"></div>
             </article>
             <dialog id="account-action-dialog" class="account-dialog" aria-labelledby="account-action-title">

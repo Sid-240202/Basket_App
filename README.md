@@ -14,7 +14,7 @@ database.
 | [`frontend/`](frontend/) | Dashboard HTML, CSS, and JavaScript |
 | [`migrations/`](migrations/) | Alembic configuration and PostgreSQL schema migration |
 | [`tests/`](tests/) | Python unit and integration tests |
-| [`validate_recommendations.py`](validate_recommendations.py) | Ten-fold evaluation used in the report |
+| [`validate_recommendations.py`](validate_recommendations.py) | Ten-fold and five-fold evaluation used in the report |
 | [`export_cleaned_data.py`](export_cleaned_data.py) and [`generate_report.py`](generate_report.py) | Scripts that regenerate the cleaned CSV and Word report |
 
 ## Run locally
@@ -63,10 +63,12 @@ accounts**, record a reason when moderating an analyst. Blocking and revoking
 sessions invalidate existing tokens. Unblocking lets the analyst sign in again
 with their current password. Administrator accounts are protected from these
 in-app actions, and promotion is restricted to the operator command.
+The account overview shows active and blocked analysts and moderation activity
+over the last seven days. Filter the audit log by account ID and action.
 
 In **Settings**, changing your own password requires the current password and
 signs you out on all devices. Use **User guide** for analytics instructions and
-guidance on interpreting basket counts and co-purchases.
+guidance on interpreting basket counts and co-purchases, role permissions and account privacy.
 
 ### Configuration and secrets
 
@@ -106,6 +108,7 @@ visits by a member.
 ```bash
 python -m unittest discover -s tests -v
 python validate_recommendations.py
+python validate_recommendations.py --folds 5
 ```
 
 The database-free tests cover CSV validation, configuration, password security
@@ -115,11 +118,13 @@ Alembic migrations. Integration tests recreate the application tables. Set
 `SUPABASE_TEST_DB_URL` only to a disposable local PostgreSQL database or a
 separate Supabase test project. The integration tests are skipped if it is unset.
 
-The report evidence records 12 passing local tests and 16 passing integration
-tests against isolated PostgreSQL 17.11. The 10-fold evaluation groups baskets
+The report records five complete runs with 29 passing tests each, including
+12 local tests and 17 integration tests against isolated PostgreSQL 17.11.
+The 10-fold evaluation groups baskets
 by member and rebuilds the graph and popularity baseline for each training
 split. Mean Hit@5 was **35.80% for the graph** and **37.52% for the baseline**.
 The evaluation script writes `data/recommendation_cross_validation.csv`.
+The five-fold run writes `data/recommendation_cross_validation_5_fold.csv`.
 
 ## Report and deliverables
 

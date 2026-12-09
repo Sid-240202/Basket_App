@@ -129,6 +129,7 @@ def build_report() -> int:
     pair_share_given_right = pair_baskets / basket_presence[pair_right]
     pair_left_share = basket_presence[pair_left] / summary["baskets"]
     folds = evaluate()
+    five_folds = evaluate(5)
     graph_rates = [fold.graph_rate for fold in folds]
     baseline_rates = [fold.baseline_rate for fold in folds]
     graph_mean, baseline_mean = mean(graph_rates), mean(baseline_rates)
@@ -378,15 +379,18 @@ def build_report() -> int:
                 "Earlier checks caught two counting problems. Counting each cleaned line inflated "
                 "basket totals. The corrected count uses each member and date once. The graph omitted "
                 "items from single-item baskets, so node creation now precedes pair counting. Verification used "
-                "unittest (Croft, 2026c; Python Software Foundation, n.d.). All 28 tests passed, "
-                "including 12 local tests and 16 integration tests (Figure A6 and Figure A7). Integration used isolated "
+                "unittest (Croft, 2026c; Python Software Foundation, n.d.). Each of five fresh test "
+                "runs passed all 29 tests, including 12 local tests and 17 integration tests (Figure A6 "
+                "and Figure A7). Integration used isolated "
                 "PostgreSQL 17.11 with synthetic records. The run verified application behaviour on "
                 "PostgreSQL. Hosted Supabase connectivity was outside the scope of this run. The integration "
                 "tests cover sign-in, filters, CRUD, import, graph output "
                 "and migrations. PostgreSQL initially rejected purchase creation because the lookup "
                 "compared a text column with a date. Using the same ISO date string for lookup and "
-                "insertion fixed the mismatch. The regression test adds the same item twice and checks "
-                "the resulting quantity. Dependency deprecation warnings remain."
+                "insertion fixed the mismatch. The create form now retains its reference across the "
+                "server request so it can reset and refresh the list after a save. Sign-in buttons "
+                "become available after the submit handlers load, and the forms use POST. "
+                "Dependency deprecation warnings remain."
             ),
         ),
         (
@@ -481,7 +485,9 @@ def build_report() -> int:
                     f"{(baseline_mean - graph_mean) * 100:.2f}-percentage-point gap. The graph won "
                     f"{graph_wins} of {FOLDS} folds (Appendix B). This evaluates completion of observed "
                     "baskets for held-out members. Future-period performance and recommendation uptake "
-                    "would require different evidence.",
+                    "would require different evidence. A separate five-fold run on the same data recorded "
+                    f"{mean(fold.graph_rate for fold in five_folds):.2%} for the graph and "
+                    f"{mean(fold.baseline_rate for fold in five_folds):.2%} for popularity (Appendix B.2).",
                 ),
                 (
                     "7.4 Account security and moderation",
@@ -494,6 +500,14 @@ def build_report() -> int:
                     "(Figure A10). Moderation requires a reason and records the actor, target and time "
                     "in the same transaction (OWASP, n.d.-b). Only a trusted database operator can grant "
                     "the administrator role. The moderation interface only targets analysts.",
+                ),
+                (
+                    "7.5 Admin overview and user guidance",
+                    "The booking project uses role-specific views and highlights work needing administrator "
+                    "attention (Group Project Team, 2026). Basketly applies that approach through a summary "
+                    "of active and blocked analysts and moderation actions in the past seven days. Admins "
+                    "can filter the audit log by account and action (Figure A10). The guide now explains "
+                    "role permissions and account privacy (Figure A12).",
                 ),
             ]
             for subheading, detail in validation_sections:
@@ -510,7 +524,7 @@ def build_report() -> int:
                 "the student to critically evaluate and modify AI-generated material used in the "
                 "submission (University of Warwick, n.d.-e). OpenAI Codex assisted with report drafting "
                 "and revision, literature and citation checks, the grouped evaluation script, integration "
-                "tests, the PostgreSQL date fix, account settings and role controls, and capture of "
+                "tests, the PostgreSQL date fix, account settings, role controls and admin summaries, and capture of "
                 "the test and dashboard outputs. Earlier "
                 "project disclosure records GitHub Copilot assistance with design and selected code. "
                 "Appendix C identifies the files and evidence used to verify these contributions. "
@@ -563,6 +577,11 @@ def build_report() -> int:
             "Available from: https://analysisfunction.civilservice.gov.uk/policy-store/charts-a-checklist/ "
             "(Accessed: 9 December 2026).",
             "Accessible charts: a checklist of the basics",
+        ),
+        (
+            "Group Project Team (2026) ‘Campus Learning Resource Booking System’ [Group presentation]. "
+            "WM9QF-15 Programming for Artificial Intelligence. University of Warwick. Slides 8, 25 and 33.",
+            "Campus Learning Resource Booking System",
         ),
         (
             "Kayhani, A. (2026) ‘Classes and Object-oriented Programming’ [Lecture slides]. "
@@ -684,10 +703,10 @@ def build_report() -> int:
         ("relationships.png", "Figure A4. Co-purchase rankings and item suggestions."),
         ("management.png", "Figure A5. Administrator form for managing basket records."),
         ("unit_tests.png", "Figure A6. Output from 12 passing local tests."),
-        ("integration_tests.png", "Figure A7. Output from 16 passing PostgreSQL integration tests."),
+        ("integration_tests.png", "Figure A7. Output from 17 passing PostgreSQL integration tests."),
         ("http_validation.png", "Figure A8. HTTP error responses and unchanged basket summary."),
         ("sql_parameter_binding.png", "Figure A9. PostgreSQL parameter binding and query allowlisting."),
-        ("admin_accounts.png", "Figure A10. Administrator account moderation and audit history."),
+        ("admin_accounts.png", "Figure A10. Administrator overview, account moderation and filtered audit history."),
         ("account_settings.png", "Figure A11. Analyst profile and password settings."),
         ("user_guide.png", "Figure A12. In-app guidance for analysts."),
     ]
@@ -706,7 +725,8 @@ def build_report() -> int:
                "Figure A14. Startup, authentication, role checks and application requests.", max_height=6.8)
 
     document.add_page_break()
-    document.add_heading("Appendix B. Ten-fold evaluation results", level=1)
+    document.add_heading("Appendix B. Recommendation evaluation", level=1)
+    document.add_heading("B.1 Ten-fold evaluation", level=2)
     document.add_paragraph(
         "One test fold per row. Each member appears in exactly one test fold. Standard deviations "
         "summarise variation between the ten fold scores."
@@ -726,6 +746,19 @@ def build_report() -> int:
         f"Mean and standard deviation (percentage points). Graph {graph_mean:.2%}, "
         f"SD {stdev(graph_rates) * 100:.2f}. Popularity {baseline_mean:.2%}, "
         f"SD {stdev(baseline_rates) * 100:.2f}. Counts are reproducible with validate_recommendations.py."
+    )
+    document.add_page_break()
+    document.add_heading("B.2 Five-fold confirmation", level=2)
+    document.add_paragraph(
+        "The five-fold run uses the same dataset, member grouping, seed and Hit@5 calculation. "
+        "It checks whether the conclusion holds with a different number of folds."
+    )
+    add_table(
+        document,
+        ["Fold", "Test baskets", "Queries", "Graph Hit@5", "Popularity Hit@5"],
+        [[str(fold.fold), f"{fold.test_baskets:,}", f"{fold.queries:,}", f"{fold.graph_rate:.2%}",
+          f"{fold.baseline_rate:.2%}"] for fold in five_folds],
+        [],
     )
 
     document.add_page_break()
@@ -760,8 +793,15 @@ def build_report() -> int:
         "README.md describes setup for the application and the disposable PostgreSQL test database. "
         "Run python -m unittest discover -s tests -v from the project folder. The database tests use "
         "SUPABASE_TEST_DB_URL and recreate tables in that test database. Run python validate_recommendations.py "
-        "to regenerate data/recommendation_cross_validation.csv from the supplied CSV and seed. "
-        "Run python export_cleaned_data.py to recreate the cleaned data."
+        "to regenerate the ten-fold output, or add --folds 5 for the five-fold CSV. Run python "
+        "export_cleaned_data.py to recreate the cleaned data."
+    )
+    document.add_heading("C.4 Functional verification", level=2)
+    document.add_paragraph(
+        "Five fresh unittest runs each passed 29 tests against a disposable PostgreSQL database. "
+        "A separate browser run checked sign-in and sign-out, dataset import, charts, filters, pagination, "
+        "CSV download, the SQL example, recommendations, basket editing, account moderation, audit "
+        "filters, the user guide and password change."
     )
 
     document.add_page_break()

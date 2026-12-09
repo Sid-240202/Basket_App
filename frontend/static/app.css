@@ -323,3 +323,10 @@ td:first-child { color: #3e4c44; font-weight: 600; }
 .account-dialog textarea { width: 100%; padding: .6rem; font: inherit; }
 .guide-panel { max-width: 58rem; }
 .guide-panel li + li { margin-top: .45rem; }
+.account-overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.account-overview h2 { margin: 0 0 8px; font-size: .9rem; }
+.account-overview strong { font-size: 1.4rem; }
+.account-overview p { margin: 3px 0 0; }
+.audit-filters { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.audit-filters label { display: grid; gap: 5px; }
+.audit-filters input, .audit-filters select { width: 10rem; max-width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--white); color: var(--ink); }

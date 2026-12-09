@@ -13,6 +13,8 @@ class FrontendAssetTests(unittest.TestCase):
         ).read_text(encoding="utf-8")
         self.assertIn("Basketly", markup)
         self.assertIn(".button", styles)
+        for form in ("login-form", "register-form", "password-form"):
+            self.assertRegex(markup, rf'<form id="{form}"[^>]*method="post"')
 
 
 if __name__ == "__main__":

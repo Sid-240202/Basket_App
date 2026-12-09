@@ -9,6 +9,7 @@ const state = {
   accountOffset: 0,
   accountSearch: "",
   accountRequest: 0,
+  auditRequest: 0,
   toastTimer: null,
 };
 
@@ -75,6 +76,7 @@ function endSession(message = "") {
   state.token = null;
   state.user = null;
   state.accountRequest += 1;
+  state.auditRequest += 1;
   localStorage.removeItem("basketly_token");
   document.querySelector("#account-action-dialog").close();
   document.querySelector("#account-results").replaceChildren();
@@ -104,6 +106,7 @@ function showApp() {
   state.accountOffset = 0;
   state.accountSearch = "";
   document.querySelector("#account-search").reset();
+  document.querySelector("#audit-filters").reset();
   document.querySelector("#item-order").value = "true";
   setView("overview");
   const weekday = new Intl.DateTimeFormat(undefined, { weekday: "long" }).format(new Date()).toUpperCase();
@@ -134,7 +137,10 @@ function setView(view) {
   if (view === "explore") loadRecords();
   if (view === "relationships") loadRelationships();
   if (view === "manage") loadManageRecords();
-  if (view === "admin") loadAccounts();
+  if (view === "admin") {
+    loadAccounts();
+    loadAudit();
+  }
 }
 
 function number(value) {
@@ -200,14 +206,17 @@ async function loadAccounts() {
   const requestId = ++state.accountRequest;
   const params = queryString({ search: state.accountSearch, limit: pageSize + 1, offset: state.accountOffset });
   try {
-    const [accounts, events] = await Promise.all([
-      request(`/auth/admin/users?${params}`), request("/auth/admin/audit"),
+    const [accounts, overview] = await Promise.all([
+      request(`/auth/admin/users?${params}`), request("/auth/admin/overview"),
     ]);
     if (requestId !== state.accountRequest) return;
+    setText("#active-analysts", number(overview.active_analysts));
+    setText("#blocked-analysts", number(overview.blocked_analysts));
+    setText("#recent-moderation-actions", number(overview.moderation_actions_last_7_days));
     document.querySelector("#account-results").innerHTML = accounts.length ? `
       <table><thead><tr><th scope="col">Account</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
       <tbody>${accounts.slice(0, pageSize).map(account => `
-        <tr><td><strong>${escapeHtml(account.username)}</strong><br>${escapeHtml(account.email)}</td>
+        <tr><td><strong>${escapeHtml(account.username)}</strong> <small>#${account.id}</small><br>${escapeHtml(account.email)}</td>
         <td>${account.role === "admin" ? "Administrator" : "Analyst"}</td>
         <td>${account.is_active ? "Active" : "Blocked"}</td><td class="account-actions">
         ${account.role === "user" ? `
@@ -217,11 +226,22 @@ async function loadAccounts() {
     document.querySelector("#account-prev").disabled = state.accountOffset === 0;
     document.querySelector("#account-next").disabled = accounts.length <= pageSize;
     setText("#account-page", `Page ${Math.floor(state.accountOffset / pageSize) + 1}`);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function loadAudit() {
+  const requestId = ++state.auditRequest;
+  const params = queryString(Object.fromEntries(new FormData(document.querySelector("#audit-filters"))));
+  try {
+    const events = await request(`/auth/admin/audit?${params}`);
+    if (requestId !== state.auditRequest) return;
     document.querySelector("#account-audit").innerHTML = events.length ? `
       <table><thead><tr><th scope="col">When</th><th scope="col">Action</th><th scope="col">Actor</th><th scope="col">Account ID</th><th scope="col">Reason</th></tr></thead>
       <tbody>${events.map(event => `<tr><td>${escapeHtml(new Date(event.created_at).toLocaleString())}</td>
         <td>${escapeHtml(event.action.replaceAll("_", " "))}</td><td>${event.actor_id ?? "Operator"}</td>
-        <td>${event.target_id}</td><td>${escapeHtml(event.reason)}</td></tr>`).join("")}</tbody></table>` : '<p class="table-empty">No account activity yet.</p>';
+        <td>${event.target_id}</td><td>${escapeHtml(event.reason)}</td></tr>`).join("")}</tbody></table>` : '<p class="table-empty">No matching account activity.</p>';
   } catch (error) {
     showToast(error.message, true);
   }
@@ -410,18 +430,21 @@ async function importDataset() {
 
 async function submitPurchase(event) {
   event.preventDefault();
-  const values = Object.fromEntries(new FormData(event.currentTarget).entries());
+  const form = event.currentTarget;
+  const submit = form.querySelector('button[type="submit"]');
+  const values = Object.fromEntries(new FormData(form).entries());
   values.member_number = Number(values.member_number);
   values.quantity = Number(values.quantity);
+  submit.disabled = true;
   try {
     await request("/api/purchases", { method: "POST", body: JSON.stringify(values) });
-    event.currentTarget.reset();
-    event.currentTarget.elements.quantity.value = 1;
+    form.reset();
     showToast("Basket item added.");
     await refreshDashboard();
-    await loadManageRecords();
   } catch (error) {
     showToast(error.message, true);
+  } finally {
+    submit.disabled = false;
   }
 }
 
@@ -514,6 +537,14 @@ document.querySelector("#account-next").addEventListener("click", () => {
   state.accountOffset += 25;
   loadAccounts();
 });
+document.querySelector("#audit-filters").addEventListener("submit", event => {
+  event.preventDefault();
+  loadAudit();
+});
+document.querySelector("#clear-audit-filters").addEventListener("click", () => {
+  document.querySelector("#audit-filters").reset();
+  loadAudit();
+});
 const accountDialog = document.querySelector("#account-action-dialog");
 const accountForm = document.querySelector("#account-action-form");
 document.querySelector("#account-results").addEventListener("click", event => {
@@ -538,7 +569,7 @@ accountForm.addEventListener("submit", async event => {
     });
     accountDialog.close();
     showToast("Account action recorded.");
-    await loadAccounts();
+    await Promise.all([loadAccounts(), loadAudit()]);
   } catch (error) {
     setText("#account-action-message", error.message);
   } finally {
@@ -577,7 +608,6 @@ document.querySelector("#manage-records").addEventListener("click", async (event
       showToast("Basket item removed.");
     }
     await refreshDashboard();
-    await loadManageRecords();
   } catch (error) {
     showToast(error.message, true);
   }
@@ -599,4 +629,5 @@ async function start() {
   }
 }
 
+document.querySelectorAll(".auth-form button[type=submit]").forEach(button => { button.disabled = false; });
 start();
