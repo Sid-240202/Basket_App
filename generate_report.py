@@ -1,6 +1,6 @@
 import re
 from collections import Counter, defaultdict
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from itertools import combinations
 from pathlib import Path
 from statistics import mean, stdev
@@ -11,7 +11,7 @@ from docx.document import Document as DocumentType
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-from docx.shared import Inches, Pt, RGBColor
+from docx.shared import Inches, Mm, Pt, RGBColor
 
 from basket_app.analytics import ItemCooccurrenceGraph
 from basket_app.pipeline import DataCleaner, DataLoader
@@ -22,7 +22,9 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_CSV = PROJECT_ROOT / "data" / "Supermarket_dataset_PAI.csv"
 OUTPUT_PATH = PROJECT_ROOT / "PAI_Basket_Analytics_Report.docx"
 GITHUB_REPOSITORY_URL = "https://github.com/Sid-240202/Basket_App"
-BLUE = RGBColor(31, 78, 121)
+INK = RGBColor(32, 45, 45)
+GREEN = RGBColor(29, 78, 68)
+MUTED = RGBColor(70, 88, 86)
 MAX_MAIN_WORDS = 2800
 
 
@@ -36,25 +38,38 @@ def add_table(
 ) -> None:
     table = document.add_table(rows=1, cols=len(headers))
     table.style = "Light Shading Accent 1"
+    table.rows[0]._tr.get_or_add_trPr().append(OxmlElement("w:tblHeader"))
     for cell, text in zip(table.rows[0].cells, headers):
         cell.text = text
     for row in rows:
         cells = table.add_row().cells
         for cell, text in zip(cells, row):
             cell.text = text
+    for row in table.rows:
+        row._tr.get_or_add_trPr().append(OxmlElement("w:cantSplit"))
+        for cell in row.cells:
+            for paragraph in cell.paragraphs:
+                paragraph.paragraph_format.space_after = Pt(3)
+                paragraph.paragraph_format.line_spacing = 1.05
+                for run in paragraph.runs:
+                    run.font.size = Pt(10.5)
     main_text.extend(headers)
     main_text.extend(cell for row in rows for cell in row)
 
 
-def add_figure(document: DocumentType, filename: str, caption: str, *, max_height: float = 4.0) -> None:
+def add_figure(document: DocumentType, filename: str, caption: str, *, new_page: bool) -> None:
     paragraph = document.add_paragraph()
     paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
     paragraph.paragraph_format.keep_with_next = True
+    paragraph.paragraph_format.page_break_before = new_page
+    paragraph.paragraph_format.space_after = Pt(2)
+    paragraph.paragraph_format.line_spacing = 1
     path = PROJECT_ROOT / "screenshots" / filename
-    picture = paragraph.add_run().add_picture(str(path), width=Inches(6.5))
-    if picture.height > Inches(max_height):
-        picture.width = int(picture.width * (Inches(max_height) / picture.height))
-        picture.height = Inches(max_height)
+    picture = paragraph.add_run().add_picture(str(path), width=Mm(170))
+    height_limit = Mm(125 if filename == "integration_tests.png" else 115)
+    if picture.height > height_limit:
+        picture.width = int(picture.width * (height_limit / picture.height))
+        picture.height = height_limit
     picture._inline.docPr.set("descr", caption)
     label = document.add_paragraph(caption, style="Caption")
     label.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -65,6 +80,7 @@ def add_reference(document: DocumentType, text: str, italic_title: str | None = 
     paragraph.paragraph_format.left_indent = Inches(0.3)
     paragraph.paragraph_format.first_line_indent = Inches(-0.3)
     paragraph.paragraph_format.space_after = Pt(4)
+    paragraph.paragraph_format.keep_together = True
     if italic_title and italic_title in text:
         before, after = text.split(italic_title, 1)
         paragraph.add_run(before)
@@ -86,39 +102,27 @@ def build_report() -> int:
     popular_counts: Counter[str] = Counter()
     basket_members: dict[tuple[int, str], set[str]] = defaultdict(set)
     basket_sizes: Counter[tuple[int, str]] = Counter()
-    member_purchases: Counter[int] = Counter()
     pair_counts: Counter[tuple[str, str]] = Counter()
     for row in clean_result.items:
         popular_counts[row.item_name] += row.quantity
         basket_key = (row.member_number, row.purchase_date)
         basket_members[basket_key].add(row.item_name)
         basket_sizes[basket_key] += row.quantity
-        member_purchases[row.member_number] += row.quantity
-    member_baskets: Counter[int] = Counter(member for member, _ in basket_members)
     daily_baskets: Counter[str] = Counter(purchase_date for _, purchase_date in basket_members)
     for names in basket_members.values():
         for left, right in combinations(sorted(names), 2):
             pair_counts[left, right] += 1
     item_graph = ItemCooccurrenceGraph(list(basket_members.values()))
-    graph_hubs = item_graph.most_connected(3)
-    example_recommendations = item_graph.recommend("whole milk", 5)
+    (milk_partner, milk_pair_count), = item_graph.recommend("whole milk", 1)
     graph_edge_count = sum(len(edges) for edges in item_graph.adjacency.values()) // 2
     possible_graph_edges = summary["items"] * (summary["items"] - 1) // 2
     most_popular_name, most_popular_count = sorted(
         popular_counts.items(), key=lambda pair: (-pair[1], pair[0])
     )[0]
-    least_popular_name, least_popular_count = sorted(
-        popular_counts.items(), key=lambda pair: (pair[1], pair[0])
-    )[0]
-    most_active_member, most_active_baskets = sorted(
-        member_baskets.items(), key=lambda pair: (-pair[1], pair[0])
-    )[0]
-    most_purchasing_member, member_purchase_count = sorted(
-        member_purchases.items(), key=lambda pair: (-pair[1], pair[0])
-    )[0]
     busiest_day, busiest_day_baskets = sorted(
         daily_baskets.items(), key=lambda pair: (-pair[1], pair[0])
     )[0]
+    busiest_date = date.fromisoformat(busiest_day)
     (pair_left, pair_right), pair_baskets = sorted(
         pair_counts.items(), key=lambda pair: (-pair[1], pair[0])
     )[0]
@@ -145,75 +149,81 @@ def build_report() -> int:
     document.core_properties.title = "Supermarket Basket Analytics Reflective Report"
     document.core_properties.subject = "Individual Programming for AI assignment"
     section = document.sections[0]
-    section.top_margin = Inches(0.75)
-    section.bottom_margin = Inches(0.75)
-    section.left_margin = Inches(0.9)
-    section.right_margin = Inches(0.9)
-    header = section.header.paragraphs[0]
-    header.text = "WM9QF-15  |  Programming for Artificial Intelligence"
-    footer = section.footer.paragraphs[0]
-    footer.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    footer.add_run("Supermarket Basket Report  |  ")
-    number = OxmlElement("w:fldSimple")
-    number.set(qn("w:instr"), "PAGE")
-    footer._p.append(number)
+    section.page_width, section.page_height = Mm(210), Mm(297)
+    section.top_margin = section.bottom_margin = Mm(17)
+    section.left_margin = section.right_margin = Mm(20)
+
+    normal = document.styles["Normal"]
+    normal.font.name = "Arial"
+    normal.font.size = Pt(11)
+    normal.font.color.rgb = INK
+    normal.paragraph_format.line_spacing = 1.12
+    normal.paragraph_format.space_after = Pt(6)
+    for level, size in ((1, 16), (2, 12)):
+        style = document.styles[f"Heading {level}"]
+        style.font.name = "Arial"
+        style.font.size = Pt(size)
+        style.font.bold = True
+        style.font.color.rgb = GREEN
+        style.paragraph_format.space_before = Pt(12 if level == 1 else 8)
+        style.paragraph_format.space_after = Pt(4)
+    caption = document.styles["Caption"]
+    caption.font.name = "Arial"
+    caption.font.size = Pt(10)
+    caption.font.italic = False
+    caption.font.color.rgb = MUTED
+    caption.paragraph_format.space_before = Pt(1)
+    caption.paragraph_format.space_after = Pt(8)
 
     main_text: list[str] = []
     title = document.add_paragraph()
-    title.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    run = title.add_run("SUPERMARKET BASKET\nDATA AND ANALYTICS")
+    title.paragraph_format.space_after = Pt(5)
+    run = title.add_run("Basketly")
     run.bold = True
-    run.font.size = Pt(23)
-    run.font.color.rgb = BLUE
+    run.font.size = Pt(32)
+    run.font.color.rgb = GREEN
     main_text.append(run.text)
-    subtitle = document.add_paragraph("Individual Programming for AI Report")
-    subtitle.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    subtitle = document.add_paragraph("Supermarket Basket Analytics")
+    subtitle.runs[0].font.size = Pt(18)
     main_text.append(subtitle.text)
-    document.add_paragraph()
     for text in (
-        "Module: WM9QF-15 Programming for Artificial Intelligence",
-        "Assessment: Individual Programming for AI Report",
-        "Date: 9 December 2026",
+        "WM9QF-15 Programming for Artificial Intelligence",
+        "Individual reflective report · 9 December 2026",
     ):
         paragraph = document.add_paragraph(text)
-        paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
         main_text.append(text)
     repository = document.add_paragraph("GitHub repository ")
-    repository.alignment = WD_ALIGN_PARAGRAPH.CENTER
     link = OxmlElement("w:hyperlink")
     relation = repository.part.relate_to(GITHUB_REPOSITORY_URL, RT.HYPERLINK, is_external=True)
     link.set(qn("r:id"), relation)
     link.set(qn("w:history"), "1")
     link_run = repository.add_run(GITHUB_REPOSITORY_URL)
-    link_run.font.color.rgb = BLUE
+    link_run.font.color.rgb = GREEN
     link_run.underline = True
     link.append(link_run._r)
     repository._p.append(link)
     main_text.append(f"GitHub repository {GITHUB_REPOSITORY_URL}")
     word_count_paragraph = document.add_paragraph("Main report word count: calculating…")
-    word_count_paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    document.add_page_break()
+    word_count_paragraph.paragraph_format.space_after = Pt(10)
 
     document.add_heading("Summary", level=1)
     main_text.append("Summary")
     add_paragraph(
         document,
-        (
-            f"Basketly uses FastAPI for its Python backend and Supabase for its hosted PostgreSQL "
-            f"database. The backend serves the dashboard and runs CSV cleaning, request validation, "
-            f"basket analytics and recommendations. The supplied CSV "
-            f"(Anon., n.d.) has "
-            f"{clean_result.source_rows:,} rows. The app checks for Member_number, Date and "
-            f"itemDescription, cleans item names, converts dates and groups repeated "
-            f"member-date-item rows into quantities. "
-            f"The cleaned data has {summary['records']:,} item occurrences across "
-            f"{len(clean_result.items):,} member-date-item lines, {summary['members']:,} members, "
-            f"{summary['items']:,} items and {summary['baskets']:,} baskets. Users must "
-            f"sign in to use the app. Analysts can explore the data and administrators can also "
-            f"manage records and accounts. Passwords use Argon2id hashing and login tokens last "
-            f"30 minutes. The file has only three "
-            f"fields and supports analysis of purchases, products and dates."
-        ),
+        f"Basketly helps supermarket teams see which products sell most often, when shopping activity "
+        f"changes and which products shoppers buy together. The supplied records cover "
+        f"{summary['records']:,} units across {summary['baskets']:,} observed baskets and "
+        f"{summary['items']:,} products purchased by {summary['members']:,} members (Anon., n.d.). "
+        f"Staff can use the dashboard to investigate changes "
+        f"in demand, shortlist products for a joint display and export the records behind a finding.",
+        main_text,
+    )
+    add_paragraph(
+        document,
+        f"In testing, a list of popular products matched an item in a shopper's basket "
+        f"{baseline_mean:.2%} of the time, compared with {graph_mean:.2%} for the method based on "
+        "products bought together. Popularity is the stronger starting point for suggestions on this "
+        "dataset. Product pairings are still useful for deciding what to investigate in a store trial.",
         main_text,
     )
 
@@ -221,328 +231,194 @@ def build_report() -> int:
         (
             "1. Project Overview",
             (
-                "The application supports two tasks: exploring basket activity and ranking groups "
-                "of products that appear together. The dataset has member, date and item fields. "
-                "A member and date identify an observed basket, so separate visits on the same day "
-                "are merged. The dashboard exposes activity, basket sizes and pair counts. An offline "
-                "evaluation checks whether the same graph can also rank useful recommendations."
+                "The project turns a spreadsheet of member numbers, dates and item names into a dashboard "
+                "that supermarket staff can use to explore purchasing behaviour. A category manager can "
+                "look up a product, see how often it appears and check which other products appear in the "
+                "same baskets. An analyst can export the relevant records for a stock or merchandising review. "
+                "The data comes from 2014 and 2015, so the findings describe that period."
             ),
         ),
         (
             "2. Requirement Analysis",
             (
-                "The assessment requires CSV cleaning, SQL storage and querying, record edits, filters, "
-                "visualisation, related-item suggestions and export (University of Warwick, n.d.-c). "
-                "Dedicated views support usability. Request validation and rejected-row counts make "
-                "invalid inputs visible. Separate cleaning, storage and ranking code supports maintenance. "
-                "Record pagination limits browser payloads as the dataset grows."
+                "Staff need to load purchase data, check it, search and filter records, see trends and export "
+                "the evidence behind their decisions. The coursework also requires a database, controlled "
+                "record changes and an algorithm to identify related products (University of Warwick, n.d.-c). "
+                "Analysts can explore and export the shared data. Administrators can correct records and manage "
+                "permissions. The dashboard lists only one page of matching records at a time so staff can "
+                "work with large result sets without loading every row in the browser."
             ),
         ),
         (
             "3. Software Design and Implementation",
             (
-                "The application separates its responsibilities across classes. DataLoader reads the CSV, DataCleaner "
-                "checks and tidies each row, and DataExporter saves a cleaned CSV. SQLAlchemy models "
-                "describe users, members, items, baskets and basket items. BasketRepository reads and "
-                "changes database records, ActivityLogger writes event logs, and ItemCooccurrenceGraph "
-                "counts item pairs and makes suggestions. The browser sends HTTP requests to FastAPI. "
-                "Routes validate inputs and call the repository or analytics code. The repository uses "
-                "SQLAlchemy and the psycopg driver to connect to Supabase PostgreSQL through the "
-                "server-side SUPABASE_DB_URL setting. FastAPI returns results for charts, filters and "
-                "exports. Figure A1 shows the architecture. Figure A14 follows the application from "
-                "configuration and startup through sign-in, role checks and the response. Appendix D "
-                "maps the source files. Team tasks let staff coordinate basket data reviews. TaskService "
-                "enforces owner, editor, viewer and administrator-reviewer permissions. Users can filter "
-                "by assignee or creator and discuss tasks with mentions (Figure A16, Figure A17 and Appendix E). "
-                "Membership changes and assignment writes lock the same list row so removing a member clears "
-                "assignments atomically. The cleaner "
-                "and graph can also run independently of the database. The repository "
-                "takes a SQLAlchemy session, so integration tests can exercise the same methods with "
-                "a disposable database. The recommendation route relies on the graph's public ranking "
-                "method, leaving its adjacency representation internal. BasketRepository still handles "
-                "both record changes and analytical queries. Separating those responsibilities would "
-                "let the reporting queries change with fewer dependencies on CRUD code. These design "
-                "choices apply the course material on object-oriented programming (Kayhani, 2026)."
+                "Basketly checks incoming purchase records before saving them. It keeps data checks, record "
+                "management and product analysis in separate parts so that a change to a chart or ranking "
+                "rule is easier to test (Kayhani, 2026). Figure A1 shows how those parts connect, and Figure A14 "
+                "follows a request from sign-in to the dashboard. Appendix D maps the design to the project files. "
+                "Team tasks gives staff a place to assign follow-up work, share access with viewers or editors, "
+                "and discuss findings (Figure A16 and Figure A17). Appendix E shows who can create, review, "
+                "change or remove different records."
             ),
         ),
         (
             "4. Dataset Preparation and Database Design",
             (
-                f"The cleaning pipeline processed all {clean_result.source_rows:,} rows in the supplied dataset (Anon., n.d.). "
-                f"The required fields were filled in, "
-                f"and the dates were valid, from 1 January 2014 to 30 December 2015. There were "
-                f"{clean_result.repeated_rows:,} extra rows for member, date and item combinations "
-                f"that had appeared before. The cleaner keeps each repeat as a unit because the source "
-                f"gives no way to distinguish duplicates from extra purchases. Counting distinct items "
-                f"would change the size of {baskets_with_repeats:,} baskets and lower the mean from "
-                f"{mean_basket_size:.2f} to {mean_distinct_items:.2f}. The graph already uses item "
-                f"presence, so this choice changes volume measures without changing pair counts. "
-                f"The cleaner normalises whitespace and case, rejects blank fields, invalid dates "
-                f"and non-positive member numbers, and converts dates to ISO format. It rejected "
-                f"{clean_result.rejected_rows} rows in this file. The cleaned rows are saved in "
-                f"data/cleaned_basket_items.csv. This work also draws on class material about file "
-                f"handling and exceptions (University of Warwick, n.d.-a)."
+                f"Each observed basket represents a member's purchases on one date. Two visits by the same "
+                f"member on the same day therefore appear as one basket. The app tidies product names, checks "
+                f"dates and member numbers, and shows how many rows failed those checks. The supplied file "
+                f"had {clean_result.rejected_rows:,} rejected rows. The app treated "
+                f"{clean_result.repeated_rows:,} repeat entries as additional units because the source gives "
+                f"no way to distinguish an extra purchase from an accidental duplicate. Counting each "
+                f"product type only once per basket would lower the average from {mean_basket_size:.2f} "
+                f"units to {mean_distinct_items:.2f} distinct products and change the size of "
+                f"{baskets_with_repeats:,} baskets. That matters for stock analysis, while product pair counts "
+                f"use each product type once per basket."
+            ),
+            (
+                "The database keeps one line per product within each basket and stores the number of units "
+                "on that line. Staff can count the total units recorded or the baskets that contained "
+                "a product (Croft, 2026b). Figure A13 shows how "
+                "purchase and account records are stored. Figure A18 shows where team tasks and comments "
+                "are kept. Checks on the hosted database confirmed that the collaboration update preserved "
+                "the row counts in the existing tables."
             ),
         ),
-    ]
-    for heading, text in sections:
-        document.add_heading(heading, level=1)
-        main_text.append(heading)
-        add_paragraph(document, text, main_text)
-
-    document.add_heading("Relational schema", level=2)
-    main_text.append("Relational schema")
-    add_table(
-        document,
-        ["Table", "Purpose and key constraints"],
-        [
-            ["users", "Unique username and email, password hash, role, active status and session version."],
-            ["account_audit_events", "Optional actor and target accounts, action, reason and timestamp."],
-            ["private_datasets", "One cleaned CSV per account. The owner ID is the primary and foreign key, with records stored as JSONB."],
-            ["members", "Primary key is member_number."],
-            ["items", "Primary key is item_id; item_name is unique."],
-            ["transactions", "Primary key is transaction_id; member_number is a foreign key; one row per member/date."],
-            ["basket_items", "Foreign keys link a transaction and item; both IDs form the primary key; quantity must be positive."],
-        ],
-        main_text,
-    )
-    add_paragraph(
-        document,
-        "The basket_items composite key enforces one line per item per basket. Keeping quantity on "
-        "that line allows item volume to use SUM(quantity), while counting transactions gives basket "
-        "activity (Croft, 2026b). Adding the same item increments quantity. An update replaces the "
-        "quantity, and deleting the last item removes the empty basket. Alembic migration 0001 can "
-        "create the schema or add the users table while preserving existing basket rows. Migration "
-        "0002 preserves existing accounts, gives them analyst permissions and enables row-level "
-        "security on the project tables. Migration 0003 adds the private dataset table with row-level "
-        "security and allows audit events without an account target. FastAPI uses the table owner "
-        "connection and enforces ownership in queries (Supabase, n.d.-d). Reloading "
-        "the CSV replaces the shared basket data. Indexes cover member, transaction date and the item "
-        "foreign key. The item-name filter uses contains matching, so the foreign-key index alone "
-        "does not establish its performance. ISO date strings support ordered range comparisons, "
-        "but the database column leaves date validation to the application. Figure A13 shows the basket "
-        "and account tables. Migration 0004 adds four collaboration tables. Figure A18 shows "
-        "their keys, types and links to accounts. The hosted upgrade preserved existing table counts.",
-        main_text,
-    )
-    sections_after_schema = [
         (
             "5. Data Structures and Algorithms",
             (
-                "Each product is a node in an undirected graph. Edge weights count shared baskets, "
-                "so two units of one item add at most one co-occurrence with another product. "
-                "The adjacency list gives direct access to an item's neighbours and stores "
-                f"{graph_edge_count:,} of {possible_graph_edges:,} possible edges. Recommendations "
-                "rank partners by shared baskets and break ties alphabetically. For whole milk, the top results "
-                f"are {', '.join(f'{name} ({count})' for name, count in example_recommendations)}. "
-                f"The three items with the largest total pair counts are "
-                f"{', '.join(f'{name} ({score})' for name, score in graph_hubs)}. This total counts "
-                "all pairings, including repeat co-occurrences. Construction enumerates k(k−1)/2 "
-                "pairs for a basket with k distinct items. With R input lines, construction takes "
-                "O(R + Σk²) with fixed-cost item comparisons. Graph storage "
-                "is O(V + E) for V items and E observed pairs. The heap-based top-k selection runs in "
-                "O(d log(k+1)) for k below the number of neighbours d, after the graph is built. "
-                "Sorting all d neighbours is appropriate when all are requested. The SQL self-join "
-                "in Appendix C uses an ID order to count each pair once and reproduces the top pair "
-                "through a separate implementation. This applies the graph and complexity concepts "
-                "covered in class (Croft, 2026a)."
+                "Basketly builds a product relationship map called a graph. Each product appears once on "
+                "the map, and every connection records how many baskets contained both products. If someone "
+                "bought two cartons of milk and one loaf of bread in the same basket, the basket counts once "
+                "towards the milk and bread pairing. Staff can see exactly why a pair ranks highly."
+            ),
+            (
+                f"The map stores {graph_edge_count:,} of {possible_graph_edges:,} possible connections "
+                f"and gives direct access to a product's known partners. For example, whole milk appears "
+                f"with {milk_partner} in {milk_pair_count:,} baskets. "
+                "The app ranks these partners by shared baskets and uses alphabetical order to break ties. "
+                "A separate database query reproduced the most frequent pair. Appendix C explains the "
+                "algorithm and its performance trade-offs (Croft, 2026a)."
             ),
         ),
         (
             "6. Analytics, Visualisation, and AI Relevance",
             (
-                f"The cleaned data has {summary['records']:,} item records, "
-                f"{summary['members']:,} members, {summary['items']:,} items and "
-                f"{summary['baskets']:,} baskets. {most_popular_name} appears most often "
-                f"({most_popular_count:,} records), while {least_popular_name} appears least "
-                f"often ({least_popular_count:,}). Member {most_active_member} has the most "
-                f"baskets ({most_active_baskets:,}), and member {most_purchasing_member} has "
-                f"the most item records ({member_purchase_count:,}). The busiest date is "
-                f"{busiest_day}, with {busiest_day_baskets:,} baskets. The most common pair is "
-                f"{pair_left} and {pair_right}, found together in {pair_baskets:,} baskets. "
-                f"Although this pair leads by count, {pair_left} appeared in {pair_share_given_right:.1%} "
-                f"of baskets containing {pair_right} and {pair_left_share:.1%} of all baskets. "
-                f"The high count therefore reflects common items and provides weak evidence for promoting "
-                f"this specific pairing. The dashboard has three "
-                f"visuals: a bar chart of popular items, a line chart of monthly baskets and a bar "
-                f"chart of basket sizes (Figure A2). Analysts can sort the item chart to compare the "
-                f"most and least purchased products (Government Analysis Function, n.d.). "
-                f"The User guide explains how to use filters and interpret quantities, basket counts "
-                f"and co-purchases (Figure A12). The basket-size chart shows the first 12 size "
-                f"groups, and the line chart shows the latest 12 months; the API can return the full "
-                f"series. Figure A4 shows item pairs ranked by shared baskets. Users can filter by "
-                f"member, item, date range or minimum basket size and export matching rows to CSV "
-                f"(Figure A3). Figure A5 shows the administrator form for managing records. The API also provides "
-                f"daily counts and per-member basket and item totals."
+                f"The dashboard shows demand by product, activity by month and the distribution of basket "
+                f"sizes (Figure A2). {most_popular_name.capitalize()} led the supplied data with "
+                f"{most_popular_count:,} units. The busiest recorded date, "
+                f"{busiest_date.day} {busiest_date:%B %Y}, had "
+                f"{busiest_day_baskets:,} observed baskets. Staff can use the charts to flag months or "
+                f"products that deserve a closer look, then filter by member, product, date or basket size "
+                f"and export matching records (Figure A3). The charts follow accessible labelling "
+                "guidance (Government Analysis Function, n.d.). The in-app guide explains the measures "
+                "and how to interpret them (Figure A12)."
+            ),
+            (
+                f"{pair_left.capitalize()} and {pair_right} were the most frequently recorded pair, appearing "
+                f"together in {pair_baskets:,} baskets (Figure A4). {pair_left.capitalize()} appeared in "
+                f"{pair_share_given_right:.1%} of baskets containing {pair_right}, close to the "
+                f"{pair_left_share:.1%} share across all baskets. This suggests the high count reflects "
+                "everyday popularity. A merchandising team could shortlist the pair for a small trial "
+                "and measure the result before committing to a wider promotion."
             ),
         ),
         (
             "7. Testing and Debugging",
             (
-                "Earlier checks caught two counting problems. Counting each cleaned line inflated "
-                "basket totals. The corrected count uses each member and date once. The graph omitted "
-                "items from single-item baskets, so node creation now precedes pair counting. Verification used "
-                "unittest (Croft, 2026c; Python Software Foundation, n.d.). All 38 tests passed, "
-                "including 12 local and 26 integration tests (Figure A6 and Figure A7). Isolated PostgreSQL 17.11 "
-                "tests covered authentication, CRUD, recommendations, list-role isolation and migration. "
-                "PostgreSQL initially rejected purchase creation because the lookup "
-                "compared a text column with a date. Using the same ISO date string for lookup and "
-                "insertion fixed the mismatch. The create form now retains its reference across the "
-                "server request so it can reset and refresh the list after a save. Sign-in buttons "
-                "become available after the submit handlers load, and the forms use POST. "
-                "Dependency deprecation warnings remain."
-            ),
-        ),
-        (
-            "8. External Tools, Libraries, and AI Use",
-            (
-                "The application uses FastAPI for the web service and authentication (FastAPI, n.d.-b), SQLAlchemy "
-                "for the database (SQLAlchemy, n.d.-b), Alembic for migrations (Alembic, n.d.) "
-                "and Supabase for hosted PostgreSQL (Supabase, n.d.-b). Supabase's Data API and managed "
-                "authentication can simplify applications centred on database reads, writes and sign-in "
-                "(Supabase, n.d.-a; Supabase, n.d.-c). This project uses FastAPI routes and application-managed "
-                "authentication to keep the custom CSV processing, validation and graph ranking in Python. "
-                "The Python tests exercise this logic through the application and provide evidence for the "
-                "programming outcomes. This design requires running the web service alongside the hosted "
-                "database. The app "
-                "also uses pwdlib for password hashing, PyJWT for login tokens and python-dotenv "
-                "for local settings (python-dotenv, n.d.). A setup tool reads the database password "
-                "without echoing it. The ignored .env holds credentials, and .env.example lists blank "
-                "settings for setup. "
-                "A local SQLite file would simplify installation. PostgreSQL allows the application and "
-                "its integration tests to use the same database engine, at the cost "
-                "of provisioning and credentials. The standard CSV library is sufficient for the "
-                "three input fields, and a custom adjacency list keeps the co-occurrence logic small "
-                "enough to inspect directly."
-            ),
-        ),
-        (
-            "9. Critical Reflection and Future Improvements",
-            (
-                "Role separation protects the shared dataset from edits by analysts. A larger deployment "
-                "could separate dataset editors from account moderators and require an additional factor "
-                "for administrator sign-in. The next database change would be a DATE "
-                "column after validating legacy strings, so PostgreSQL can enforce calendar dates. "
-                "The purchase-creation failure showed the cost of keeping date types aligned by "
-                "convention. The graph rebuilds on every lookup, which reflects edits immediately "
-                "but repeats the database read and pair counts. Before caching, measure response "
-                "times at different basket volumes and verify invalidation after import and CRUD. "
-                "Administrator review gives staff a way to resolve disputes but exposes list discussions to "
-                "administrators. A larger deployment could log review access and define comment retention. "
-                "For recommendation ranking, the tested popularity baseline is the stronger starting "
-                "point. Compare any alternative with that baseline on later dates and report results "
-                "for common and rare items separately. Receipt identifiers would improve both "
-                "evaluations by distinguishing visits on the same day."
-            ),
-        ),
-        (
-            "10. Conclusion",
-            (
-                "The application links validated CSV import, relational storage and a dashboard. "
-                "The graph gives inspectable pair counts, while held-out evaluation shows why a "
-                "simple comparator matters for recommendations. Improving basket identification and "
-                "controlling write access take priority over adding more ranking features."
+                "All 38 tests passed in five runs, including 12 local tests and 26 tests against a separate "
+                "database (Figure A6 and Figure A7). Browser checks covered importing data, using the "
+                "dashboard, editing records, uploading private files and applying team roles. Early checks "
+                "caught an inflated basket count and a mismatch that prevented staff from adding purchases. "
+                "The revised count uses each member and date once, and the edit workflow uses the same "
+                "date format when it looks up and saves a record. Appendix C describes the test evidence."
             ),
         ),
     ]
-    for heading, text in sections_after_schema:
+    for heading, *paragraphs in sections:
         document.add_heading(heading, level=1)
         main_text.append(heading)
-        add_paragraph(document, text, main_text)
-        if heading.startswith("7."):
-            validation_sections = [
-                (
-                    "7.1 HTTP validation and exception handling",
-                    "FastAPI and Pydantic validate types, date formats, positive counts and item "
-                    "name length before database writes (FastAPI, n.d.-a; Pydantic, n.d.). The route "
-                    "returns HTTP 422 for a reversed date range. HTTPException translates a missing "
-                    "source CSV to 400 with a generic message and a missing basket item to 404. "
-                    "Authentication returns 401 for missing or invalid credentials, and duplicate "
-                    "accounts return 409. The integration test checks status codes and response "
-                    "details and verifies that the basket summary stays unchanged (Figure A8). "
-                    "Database errors return a reference linked to the route and SQLSTATE in the server log.",
-                ),
-                (
-                    "7.2 SQL injection prevention",
-                    "SQL injection is addressed in the repository that supplies the graph and the "
-                    "dashboard. SQLAlchemy sends user values as bound parameters, separate from SQL "
-                    "syntax (SQLAlchemy, n.d.-a). Login lookups and item filters use ORM expressions. "
-                    "The query-example route maps names to fixed SELECT statements and returns 404 "
-                    "for unknown names. Figure A9 shows that PostgreSQL received the apostrophe in "
-                    "an item name as a parameter. It also shows an unlisted query returning 404 and "
-                    "the unchanged basket summary. The graph processes item names in Python.",
-                ),
-                (
-                    "7.3 Ten-fold recommendation evaluation",
-                    f"The evaluation grouped baskets by member, shuffled member IDs with seed {SEED} and split "
-                    f"them into {FOLDS} folds. Each fold rebuilt the graph and the basket-frequency "
-                    "baseline on the other nine folds, keeping each member entirely in one partition "
-                    "(scikit-learn developers, n.d.). Each distinct item in a held-out basket was "
-                    "used in turn as the known item. Baskets with fewer than two distinct items were "
-                    "excluded from scoring. Hit@5 measures how often a top-five suggestion matches "
-                    "any of the remaining items. The baseline recommends the most frequent training "
-                    "items, excluding the known item. "
-                    f"The evaluation scored {sum(fold.eligible_baskets for fold in folds):,} baskets "
-                    f"and {sum(fold.queries for fold in folds):,} queries. Mean fold Hit@5 was "
-                    f"{graph_mean:.2%} for the graph and {baseline_mean:.2%} for popularity, a "
-                    f"{(baseline_mean - graph_mean) * 100:.2f}-percentage-point gap. The graph won "
-                    f"{graph_wins} of {FOLDS} folds (Appendix B). This evaluates completion of observed "
-                    "baskets for held-out members. Future-period performance and recommendation uptake "
-                    "would require different evidence. A separate five-fold run on the same data recorded "
-                    f"{mean(fold.graph_rate for fold in five_folds):.2%} for the graph and "
-                    f"{mean(fold.baseline_rate for fold in five_folds):.2%} for popularity (Appendix B.2).",
-                ),
-                (
-                    "7.4 Account security and moderation",
-                    "FastAPI validates signed JWTs and checks the current role and account status in PostgreSQL "
-                    "(OWASP, n.d.-a). Settings verifies the current password before replacing its hash (Figure A11). "
-                    "Password changes, blocking, session revocation and role changes invalidate earlier tokens "
-                    "through a stored session version (OWASP, n.d.-c). Administrators can block or unblock analysts, "
-                    "promote active analysts and demote another administrator (Figure A10). Moderation requires "
-                    "a reason. Audit records cover moderation, failed sign-ins for known accounts and shared basket-item "
-                    "deletions (OWASP, n.d.-b).",
-                ),
-                (
-                    "7.5 Admin overview and user guidance",
-                    "The booking project uses role-specific views and highlights work needing administrator "
-                    "attention (Group Project Team, 2026). Basketly applies that approach through a summary "
-                    "of active and blocked analysts and moderation actions in the past seven days. Admins "
-                    "can filter the audit log by account and action (Figure A10). The guide explains "
-                    "role permissions and account privacy (Figure A12). My dataset lets users upload, preview, replace, "
-                    "export and remove an owner-only CSV (Figure A15). The server validates its format and applies a "
-                    "2 MiB limit (OWASP, n.d.-d). Appendix E sets out the CRUD permissions.",
-                ),
-                (
-                    "7.6 Demo accounts",
-                    "The demonstration environment includes two accounts: admin (administrator) and user "
-                    "(analyst), showing role-based access. Their login credentials are intentionally "
-                    "excluded from this report and the public repository.",
-                ),
-            ]
-            for subheading, detail in validation_sections:
-                document.add_heading(subheading, level=2)
-                main_text.append(subheading)
-                add_paragraph(document, detail, main_text)
-        if heading.startswith("8."):
-            ai_heading = "8.1 AI-use disclosure"
-            document.add_heading(ai_heading, level=2)
-            main_text.append(ai_heading)
-            add_paragraph(
-                document,
-                "The coursework brief permits AI Collaboration for specific tasks and requires "
-                "the student to critically evaluate and modify AI-generated material used in the "
-                "submission (University of Warwick, n.d.-e). OpenAI Codex assisted with report drafting "
-                "and revision, literature and citation checks, the grouped evaluation script, integration "
-                "tests, the PostgreSQL date fix, account controls, shared task design and code, and capture of "
-                "the test and dashboard outputs. Earlier "
-                "project disclosure records GitHub Copilot assistance with design and selected code. "
-                "Appendix C identifies the files and evidence used to verify these contributions. "
-                "Warwick's guidance also calls for disclosure through the submission procedure "
-                "(University of Warwick, n.d.-b).",
-                main_text,
-            )
+        for paragraph in paragraphs:
+            add_paragraph(document, paragraph, main_text)
 
-    document.add_page_break()
+    validation_sections = [
+        (
+            "7.1 Handling mistakes and service errors",
+            "Invalid dates, missing files and records that cannot be found produce a clear message. "
+            "The checks also confirm that a rejected request leaves basket totals intact (Figure A8). "
+            "If a database request fails, users receive a reference they can pass to support. Appendix C "
+            "records the status codes and the information available to developers.",
+        ),
+        (
+            "7.2 Protecting purchase records and access",
+            "The app keeps typed product names and filter values separate from database commands "
+            "(Figure A9). Administrators can correct shared records "
+            "(Figure A5), block accounts and review important changes (Figure A10). Users confirm their "
+            "current password before changing it (Figure A11). A password change, blocked account or role "
+            "change ends the old session. Analysts and administrators can upload and review their own "
+            "private data files (Figure A15).",
+        ),
+        (
+            "7.3 Comparing recommendations",
+            f"The test gave each method a product from a real basket and checked whether one of its five "
+            f"suggestions matched another product in that basket. The test held shoppers' data apart so "
+            f"both methods were assessed on shoppers they had not seen. Across {FOLDS} rounds, the "
+            f"popular-products list matched {baseline_mean:.2%} of the time, compared with {graph_mean:.2%} "
+            f"for the product-pair method. A {((baseline_mean - graph_mean) * 100):.2f}-percentage-point "
+            f"advantage makes popularity the stronger starting point on this data. A separate five-round "
+            f"check reached the same conclusion. Appendix B shows how the scores varied across rounds.",
+        ),
+    ]
+    for subheading, detail in validation_sections:
+        document.add_heading(subheading, level=2)
+        main_text.append(subheading)
+        add_paragraph(document, detail, main_text)
+
+    closing_sections = [
+        (
+            "8. External Tools, Libraries, and AI Use",
+            "FastAPI runs the Python web service, and Supabase hosts the database. This split lets the "
+            "project keep purchase checks and recommendation rules in Python while using the same "
+            "kind of database for testing and operation. It does require managing both the web service "
+            "and its database connection. Appendix C lists the libraries and explains their roles.",
+        ),
+        (
+            "8.1 AI-use disclosure",
+            "OpenAI Codex assisted with report drafting and revision, reference checks, the evaluation "
+            "script, integration tests, the date fix, account controls, shared task design and code, "
+            "and capturing evidence. An earlier project disclosure records GitHub Copilot assistance "
+            "with design and selected code. The coursework brief requires critical review of AI-assisted "
+            "work (University of Warwick, n.d.-e). Warwick also requires disclosure through the "
+            "submission procedure (University of Warwick, n.d.-b).",
+        ),
+        (
+            "9. Critical Reflection and Future Improvements",
+            "The strongest immediate use is reviewing historical demand and identifying questions for "
+            "store teams. The data has no prices, stock levels or receipt identifiers. The dashboard "
+            "therefore measures recorded units and member-day baskets. It cannot be used to estimate "
+            "revenue, identify stockouts or reliably separate two visits on the same day. Adding receipt "
+            "identifiers would improve basket counts. Price and stock records would support more useful "
+            "commercial decisions.",
+            "For a recommendation pilot, start with product popularity, then compare alternatives using "
+            "more recent dates and report results separately for common and rare items. Test whether "
+            "customers act on the suggestions before investing in a more complex method. Administrator "
+            "review of team tasks supports oversight. A wider rollout should define which staff can "
+            "review conversations and how long comments are kept.",
+        ),
+        (
+            "10. Conclusion",
+            "Basketly makes historical purchase patterns easier to explore and verify. It gives staff a way "
+            "to follow up on product demand and pairings, with controls over who can change shared records. "
+            "The evaluation supports popularity as the starting point for recommendations and product "
+            "pairings as a tool for choosing what to investigate next.",
+        ),
+    ]
+    for heading, *paragraphs in closing_sections:
+        document.add_heading(heading, level=2 if heading.startswith("8.1") else 1)
+        main_text.append(heading)
+        for paragraph in paragraphs:
+            add_paragraph(document, paragraph, main_text)
+
     document.add_heading("References", level=1)
     references = [
         (
@@ -705,62 +581,41 @@ def build_report() -> int:
     document.add_page_break()
     document.add_heading("Appendix A. Figures and test evidence", level=1)
     document.add_paragraph(
-        "Figure A1 comes from the project architecture diagram. Figures A2–A5 show the application "
-        "using the supplied coursework data. Figures A6–A9 show captured verification output "
-        "from the local Python and PostgreSQL runs. Figures A10–A12 show the account workflow "
-        "using synthetic test profiles. Figures A13 and A14 document the database schema and runtime flow. "
-        "Figure A15 shows a private dataset. Figures A16 and A17 show synthetic team tasks and "
-        "comments. Figure A18 documents the collaboration tables."
+        "The dashboard examples use the supplied purchase data. The account, private dataset "
+        "and team-task examples use test profiles and records."
     )
     figures = [
-        ("architecture_schema.png", "Figure A1. Application architecture and relational schema."),
-        ("dashboard.png", "Figure A2. Overview dashboard with item, monthly and basket-size charts."),
-        ("filters.png", "Figure A3. Record filters and CSV export."),
-        ("relationships.png", "Figure A4. Co-purchase rankings and item suggestions."),
-        ("management.png", "Figure A5. Administrator controls for adding, updating and deleting shared basket items."),
+        ("architecture_schema.png", "Figure A1. How the dashboard, purchase checks and database work together."),
+        ("dashboard.png", "Figure A2. Product demand, monthly shopping activity and basket sizes."),
+        ("filters.png", "Figure A3. Finding and exporting the purchase records behind a result."),
+        ("relationships.png", "Figure A4. Products bought together and suggestions for the selected product."),
+        ("management.png", "Figure A5. Administrator controls for correcting shared basket records."),
         ("unit_tests.png", "Figure A6. Output from 12 passing local tests."),
         ("integration_tests.png", "Figure A7. Output from 26 passing PostgreSQL integration tests."),
-        ("http_validation.png", "Figure A8. HTTP error responses and unchanged basket summary."),
-        ("sql_parameter_binding.png", "Figure A9. PostgreSQL parameter binding and query allowlisting."),
-        ("admin_accounts.png", "Figure A10. Administrator account list, moderation, role controls and filtered audit history."),
-        ("account_settings.png", "Figure A11. Analyst profile and password settings."),
-        ("user_guide.png", "Figure A12. In-app guidance for analysts."),
+        ("http_validation.png", "Figure A8. Invalid requests show errors and leave basket totals intact."),
+        ("sql_parameter_binding.png", "Figure A9. Checks that typed values cannot act as database commands."),
+        ("admin_accounts.png", "Figure A10. Managing account access and checking the history of changes."),
+        ("account_settings.png", "Figure A11. Viewing an account profile and changing its password."),
+        ("user_guide.png", "Figure A12. In-app guidance on interpreting basket results."),
+        ("database_schema.png", "Figure A13. How the database links basket, product and account records."),
+        ("program_flow.png", "Figure A14. From signing in to viewing or changing records."),
+        ("private_dataset.png", "Figure A15. Uploading, checking and exporting a private purchase file."),
+        ("team_tasks.png", "Figure A16. Assigning work and sharing a task list with viewers and editors."),
+        ("task_thread.png", "Figure A17. A team discussion with mentions and administrator feedback."),
+        ("collaboration_schema.png", "Figure A18. How the database links task lists, members, assignments and comments."),
     ]
     for index, (filename, caption) in enumerate(figures):
-        if index in {2, 4, 6, 7, 9, 11}:
-            document.add_page_break()
-        add_figure(document, filename, caption, max_height=6.6 if index == 6 else 4.0)
-    document.add_page_break()
-    document.add_heading("A.1 Basket and account schema", level=2)
-    document.add_paragraph("The seven basket and account tables were in place at revision 0003. Figure A18 covers the tables added in revision 0004.")
-    add_figure(document, "database_schema.png",
-               "Figure A13. PostgreSQL column types, keys and relationships for baskets and accounts.", max_height=6.8)
-    document.add_page_break()
-    document.add_heading("A.2 Program flow", level=2)
-    add_figure(document, "program_flow.png",
-               "Figure A14. Startup, authentication, role checks and application requests.", max_height=6.8)
-    document.add_page_break()
-    document.add_heading("A.3 Analyst dataset management", level=2)
-    add_figure(document, "private_dataset.png",
-               "Figure A15. Create or replace an analyst’s CSV, read its preview, export it, or remove it.",
-               max_height=6.8)
-    document.add_page_break()
-    document.add_heading("A.4 Collaboration workflow", level=2)
-    add_figure(document, "team_tasks.png",
-               "Figure A16. List owner view with viewer and editor access, task assignment and filter controls.", max_height=5.3)
-    document.add_page_break()
-    add_figure(document, "task_thread.png",
-               "Figure A17. Task thread showing collaborator mentions and administrator feedback.", max_height=6.2)
-    document.add_page_break()
-    add_figure(document, "collaboration_schema.png",
-               "Figure A18. Datatypes and keys for task lists, memberships, assignments and comments.", max_height=6.8)
+        add_figure(document, filename, caption, new_page=index > 0 and index % 2 == 0)
 
     document.add_page_break()
     document.add_heading("Appendix B. Recommendation evaluation", level=1)
     document.add_heading("B.1 Ten-fold evaluation", level=2)
     document.add_paragraph(
-        "One test fold per row. Each member appears in exactly one test fold. Standard deviations "
-        "summarise variation between the ten fold scores."
+        f"Each row is one round of testing. Member IDs were shuffled with seed {SEED} and each member "
+        "appears in one test fold only (scikit-learn developers, n.d.). Both methods were rebuilt on "
+        "the other nine folds for each round. Each item in a held-out basket was used in turn as the "
+        "known item. Baskets with only one distinct product were excluded. Hit@5 is the share of "
+        "queries with at least one correct suggestion in the first five positions."
     )
     add_table(
         document,
@@ -776,9 +631,10 @@ def build_report() -> int:
     document.add_paragraph(
         f"Mean and standard deviation (percentage points). Graph {graph_mean:.2%}, "
         f"SD {stdev(graph_rates) * 100:.2f}. Popularity {baseline_mean:.2%}, "
-        f"SD {stdev(baseline_rates) * 100:.2f}. Counts are reproducible with validate_recommendations.py."
+        f"SD {stdev(baseline_rates) * 100:.2f}. The graph led in {graph_wins} of {FOLDS} folds. "
+        f"The evaluation scored {sum(fold.eligible_baskets for fold in folds):,} baskets and "
+        f"{sum(fold.queries for fold in folds):,} queries."
     )
-    document.add_page_break()
     document.add_heading("B.2 Five-fold confirmation", level=2)
     document.add_paragraph(
         "The five-fold run uses the same dataset, member grouping, seed and Hit@5 calculation. "
@@ -792,7 +648,6 @@ def build_report() -> int:
         [],
     )
 
-    document.add_page_break()
     document.add_heading("Appendix C. SQL and implementation evidence", level=1)
     document.add_heading("C.1 Most frequent item pair", level=2)
     query = document.add_paragraph(
@@ -806,6 +661,8 @@ def build_report() -> int:
         "GROUP BY i1.item_id, i2.item_id\n"
         "ORDER BY baskets_together DESC, item_a, item_b LIMIT 1"
     )
+    query.paragraph_format.keep_together = True
+    query.paragraph_format.keep_with_next = True
     for run in query.runs:
         run.font.name = "Courier New"
         run.font.size = Pt(8)
@@ -836,8 +693,70 @@ def build_report() -> int:
         "The collaboration run tested owner invitations, editor filters and updates, mentions, administrator "
         "review, viewer restrictions and removal of access."
     )
+    document.add_paragraph(
+        "Automated checks used unittest and the course testing approach (Python Software Foundation, n.d.) "
+        "(Croft, 2026c). Earlier tests found that the graph omitted products that appeared only in "
+        "single-item baskets. It now creates nodes before counting pairs. The edit form now keeps its "
+        "reference across the save request so it can reset and refresh after a successful write. "
+        "Dependency deprecation warnings remained."
+    )
+    document.add_heading("C.5 Implementation and data integrity", level=2)
+    document.add_paragraph(
+        "DataLoader reads the source, DataCleaner validates and groups rows, and DataExporter writes "
+        "the cleaned CSV (University of Warwick, n.d.-a). BasketRepository uses SQLAlchemy models for "
+        "storage (SQLAlchemy, n.d.-b). The basket_items composite key ties each item to a transaction "
+        "and prevents duplicate lines. Quantity stays positive. Adding the same product increases "
+        "quantity, updating replaces it, and removing the last line removes the empty basket."
+    )
+    document.add_paragraph(
+        "Alembic versions schema updates (Alembic, n.d.). Revision 0001 creates or adopts the basket "
+        "tables. Revision 0002 adds account roles and row-level security, 0003 adds private datasets, "
+        "and 0004 adds team lists, memberships, tasks and comments. The private dataset table uses the "
+        "owner ID as its key and stores cleaned rows as JSONB. The server connects through the "
+        "database owner and enforces dataset ownership in its queries (Supabase, n.d.-d). "
+        "Team task changes and membership changes lock the same list row so removing a member clears "
+        "assignments in the same transaction."
+    )
+    document.add_heading("C.6 Error handling and permissions", level=2)
+    document.add_paragraph(
+        "FastAPI and Pydantic validate request types, dates, positive counts and item-name length "
+        "(FastAPI, n.d.-a) (Pydantic, n.d.). A reversed date range returns HTTP 422, a missing source CSV "
+        "returns 400, a missing item returns 404, and invalid credentials return 401. Database failures "
+        "return a reference linked to the failing route and available SQLSTATE in the server log."
+    )
+    document.add_paragraph(
+        "To prevent SQL injection, SQLAlchemy binds values separately from SQL syntax (SQLAlchemy, n.d.-a). The example query "
+        "route accepts only predefined SELECT statements. Figure A9 shows an apostrophe in an item name "
+        "remaining a bound value, an unknown query returning 404 and the basket totals staying intact."
+    )
+    document.add_paragraph(
+        "FastAPI uses signed JWTs with a 30-minute lifetime and checks the current role on protected "
+        "requests (FastAPI, n.d.-b) (OWASP, n.d.-a). A stored session version invalidates earlier tokens "
+        "after a password or role change or an account block (OWASP, n.d.-c). Passwords use Argon2id "
+        "hashing. The account history records moderation actions, known-account sign-in failures "
+        "and shared basket-item deletions (OWASP, n.d.-b). Role-specific views draw on the earlier "
+        "booking project (Group Project Team, 2026). Private file uploads are limited to 2 MiB and "
+        "validated before replacing saved records (OWASP, n.d.-d)."
+    )
+    document.add_heading("C.7 Ranking and technology choices", level=2)
+    document.add_paragraph(
+        "The graph uses an adjacency list and undirected weighted edges. Construction enumerates "
+        "k(k−1)/2 pairs per basket of k distinct products. With R input lines, construction takes "
+        "O(R + Σk²) under fixed-cost comparisons. The graph uses O(V + E) space, where V is the product "
+        "count and E is the number of observed pairs. Ranking k results among d neighbours uses a heap "
+        "in O(d log(k+1)) time after construction. Full ranking sorts all neighbours. Rebuilding the "
+        "graph after reading updated records reflects changes immediately. Profiling would show "
+        "whether caching is worth the extra invalidation work."
+    )
+    document.add_paragraph(
+        "Supabase hosts PostgreSQL (Supabase, n.d.-b). Its managed Auth and Data REST API are "
+        "available alternatives (Supabase, n.d.-a) (Supabase, n.d.-c). Basketly uses FastAPI to keep "
+        "authentication, CSV validation and graph ranking in Python. The python-dotenv package loads "
+        "local settings, including the connection string (python-dotenv, n.d.). Configuration files "
+        "committed to Git contain empty settings. The demo accounts admin and user illustrate "
+        "administrator and analyst access."
+    )
 
-    document.add_page_break()
     document.add_heading("Appendix D. Project file management", level=1)
     add_table(
         document,
@@ -870,7 +789,6 @@ def build_report() -> int:
         "records runtime events. The project excludes these local files from Git."
     )
 
-    document.add_page_break()
     document.add_heading("Appendix E. CRUD permissions", level=1)
     add_table(
         document,
