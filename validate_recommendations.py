@@ -1,0 +1,117 @@
+import csv
+import random
+from collections import Counter, defaultdict
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+from basket_app.analytics import ItemCooccurrenceGraph
+from basket_app.pipeline import DataCleaner, DataLoader
+
+
+ROOT = Path(__file__).resolve().parent
+FOLDS = 10
+SEED = 42
+LIMIT = 5
+DATASET = ROOT / "data" / "Supermarket_dataset_PAI.csv"
+RESULTS = ROOT / "data" / "recommendation_cross_validation.csv"
+
+
+@dataclass(frozen=True)
+class FoldResult:
+    fold: int
+    train_members: int
+    test_members: int
+    train_baskets: int
+    test_baskets: int
+    eligible_baskets: int
+    queries: int
+    graph_hits: int
+    baseline_hits: int
+
+    @property
+    def graph_rate(self) -> float:
+        return self.graph_hits / self.queries
+
+    @property
+    def baseline_rate(self) -> float:
+        return self.baseline_hits / self.queries
+
+
+def evaluate() -> list[FoldResult]:
+    cleaned = DataCleaner().clean(DataLoader().load(DATASET))
+    transactions: dict[int, dict[str, list[str]]] = defaultdict(lambda: defaultdict(list))
+    for row in cleaned.items:
+        transactions[row.member_number][row.purchase_date].append(row.item_name)
+
+    members = sorted(transactions)
+    if len(members) < FOLDS:
+        raise ValueError(f"At least {FOLDS} members are required for validation.")
+    random.Random(SEED).shuffle(members)
+    results = []
+    for index in range(FOLDS):
+        test_members = set(members[index::FOLDS])
+        train = []
+        test = []
+        for member, baskets in transactions.items():
+            partition = test if member in test_members else train
+            partition.extend(baskets.values())
+
+        graph = ItemCooccurrenceGraph(train)
+        frequency = Counter(item for basket in train for item in basket)
+        popular = sorted(frequency, key=lambda item: (-frequency[item], item))[: LIMIT + 1]
+        graph_suggestions = {
+            item: {name for name, _ in graph.recommend(item, LIMIT)} for item in frequency
+        }
+        baseline_suggestions = {
+            item: set([name for name in popular if name != item][:LIMIT])
+            for item in frequency
+        }
+        unseen_item_baseline = set(popular[:LIMIT])
+
+        graph_hits = baseline_hits = eligible_baskets = queries = 0
+        for basket in test:
+            items = set(basket)
+            if len(items) < 2:
+                continue
+            eligible_baskets += 1
+            queries += len(items)
+            for anchor in items:
+                targets = items - {anchor}
+                graph_hits += bool(targets.intersection(graph_suggestions.get(anchor, ())))
+                baseline_hits += bool(
+                    targets.intersection(baseline_suggestions.get(anchor, unseen_item_baseline))
+                )
+        if not queries:
+            raise ValueError(f"Fold {index + 1} has no baskets with at least two distinct items.")
+        results.append(
+            FoldResult(
+                fold=index + 1,
+                train_members=len(members) - len(test_members),
+                test_members=len(test_members),
+                train_baskets=len(train),
+                test_baskets=len(test),
+                eligible_baskets=eligible_baskets,
+                queries=queries,
+                graph_hits=graph_hits,
+                baseline_hits=baseline_hits,
+            )
+        )
+    return results
+
+
+def main() -> None:
+    results = evaluate()
+    with RESULTS.open("w", encoding="utf-8", newline="") as output:
+        writer = csv.DictWriter(output, fieldnames=list(asdict(results[0])), lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(asdict(result) for result in results)
+
+    print("Fold  Test baskets  Queries  Graph Hit@5  Popularity Hit@5")
+    for row in results:
+        print(f"{row.fold:>4}  {row.test_baskets:>12,}  {row.queries:>7,}  "
+              f"{row.graph_rate:>11.2%}  {row.baseline_rate:>16.2%}")
+    print(f"Wrote {RESULTS.relative_to(ROOT)}")
+
+
+if __name__ == "__main__":
+    main()
