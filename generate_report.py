@@ -12,7 +12,6 @@ from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
-from docx.text.paragraph import Paragraph
 
 from basket_app.analytics import ItemCooccurrenceGraph
 from basket_app.pipeline import DataCleaner, DataLoader
@@ -25,7 +24,6 @@ OUTPUT_PATH = PROJECT_ROOT / "PAI_Basket_Analytics_Report.docx"
 GITHUB_REPOSITORY_URL = "https://github.com/Sid-240202/Basket_App"
 BLUE = RGBColor(31, 78, 121)
 MAX_MAIN_WORDS = 2800
-MAX_IMAGE_HEIGHT = Inches(4.0)
 
 
 def add_paragraph(document: DocumentType, text: str, main_text: list[str]) -> None:
@@ -48,19 +46,16 @@ def add_table(
     main_text.extend(cell for row in rows for cell in row)
 
 
-def add_report_picture(paragraph: Paragraph, image_path: Path, width: float) -> None:
-    picture = paragraph.add_run().add_picture(str(image_path), width=Inches(width))
-    if picture.height > MAX_IMAGE_HEIGHT:
-        scale = MAX_IMAGE_HEIGHT / picture.height
-        picture.height = MAX_IMAGE_HEIGHT
-        picture.width = int(picture.width * scale)
-
-
-def add_figure(document: DocumentType, filename: str, caption: str) -> None:
+def add_figure(document: DocumentType, filename: str, caption: str, *, max_height: float = 4.0) -> None:
     paragraph = document.add_paragraph()
     paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
     paragraph.paragraph_format.keep_with_next = True
-    add_report_picture(paragraph, PROJECT_ROOT / "screenshots" / filename, width=6.5)
+    path = PROJECT_ROOT / "screenshots" / filename
+    picture = paragraph.add_run().add_picture(str(path), width=Inches(6.5))
+    if picture.height > Inches(max_height):
+        picture.width = int(picture.width * (Inches(max_height) / picture.height))
+        picture.height = Inches(max_height)
+    picture._inline.docPr.set("descr", caption)
     label = document.add_paragraph(caption, style="Caption")
     label.alignment = WD_ALIGN_PARAGRAPH.CENTER
 
@@ -257,7 +252,9 @@ def build_report() -> int:
                 "Routes validate inputs and call the repository or analytics code. The repository uses "
                 "SQLAlchemy and the psycopg driver to connect to Supabase PostgreSQL through the "
                 "server-side SUPABASE_DB_URL setting. FastAPI returns results for charts, filters and "
-                "exports. Figure A1 in Appendix A shows this flow and the relational schema. The cleaner "
+                "exports. Figure A1 shows the architecture. Figure A14 follows the application from "
+                "configuration and startup through sign-in, role checks and the response. Appendix D "
+                "maps each part of the flow to its source and output files. The cleaner "
                 "and graph can also run independently of the database. The repository "
                 "takes a SQLAlchemy session, so integration tests can exercise the same methods with "
                 "a disposable database. The recommendation route relies on the graph's public ranking "
@@ -320,7 +317,8 @@ def build_report() -> int:
         "the CSV replaces the shared basket data. Indexes cover member, transaction date and the item "
         "foreign key. The item-name filter uses contains matching, so the foreign-key index alone "
         "does not establish its performance. ISO date strings support ordered range comparisons, "
-        "but the database column leaves date validation to the application.",
+        "but the database column leaves date validation to the application. Figure A13 shows the six "
+        "application tables with their PostgreSQL data types, keys and relationships.",
         main_text,
     )
     sections_after_schema = [
@@ -677,7 +675,7 @@ def build_report() -> int:
         "Figure A1 comes from the project architecture diagram. Figures A2–A5 show the application "
         "using the supplied coursework data. Figures A6–A9 show captured verification output "
         "from the local Python and PostgreSQL runs. Figures A10–A12 show the account workflow "
-        "using synthetic test profiles."
+        "using synthetic test profiles. Figures A13 and A14 document the database schema and runtime flow."
     )
     figures = [
         ("architecture_schema.png", "Figure A1. Application architecture and relational schema."),
@@ -697,6 +695,15 @@ def build_report() -> int:
         if index in {2, 4, 6, 8, 10}:
             document.add_page_break()
         add_figure(document, filename, caption)
+    document.add_page_break()
+    document.add_heading("A.1 Database schema", level=2)
+    document.add_paragraph("Column types and constraints were checked against the isolated PostgreSQL database after migration 0002.")
+    add_figure(document, "database_schema.png",
+               "Figure A13. PostgreSQL column types, keys and table relationships.", max_height=6.8)
+    document.add_page_break()
+    document.add_heading("A.2 Program flow", level=2)
+    add_figure(document, "program_flow.png",
+               "Figure A14. Startup, authentication, role checks and application requests.", max_height=6.8)
 
     document.add_page_break()
     document.add_heading("Appendix B. Ten-fold evaluation results", level=1)
@@ -755,6 +762,37 @@ def build_report() -> int:
         "SUPABASE_TEST_DB_URL and recreate tables in that test database. Run python validate_recommendations.py "
         "to regenerate data/recommendation_cross_validation.csv from the supplied CSV and seed. "
         "Run python export_cleaned_data.py to recreate the cleaned data."
+    )
+
+    document.add_page_break()
+    document.add_heading("Appendix D. Project file management", level=1)
+    add_table(
+        document,
+        ["Area", "Files and folders", "Purpose"],
+        [
+            ["Setup and startup", "README.md, requirements.txt, .env.example, main.py, basket_app/main.py",
+             "Install dependencies, configure the environment, and start FastAPI. The root entry point exposes the app."],
+            ["Dashboard", "frontend/index.html, frontend/static/",
+             "Page structure, styles and browser code. The dashboard calls the FastAPI routes."],
+            ["API and accounts", "basket_app/ (api.py, auth.py, schemas.py, security.py, admin_setup.py)",
+             "Analytics and basket routes, request validation, passwords, sessions and administrator setup."],
+            ["Database", "basket_app/database.py, models.py, repositories.py, migrations/, alembic.ini",
+             "Database sessions, relational models, queries and versioned schema changes."],
+            ["Cleaning and ranking", "basket_app/pipeline.py, basket_app/analytics.py, export_cleaned_data.py",
+             "Validate and group basket lines, export the cleaned CSV and rank co-purchased items."],
+            ["Inputs and evaluation", "data/Supermarket_dataset_PAI.csv, data/cleaned_basket_items.csv, data/recommendation_cross_validation.csv, validate_recommendations.py",
+             "Keep the supplied CSV as the input. The export and evaluation scripts regenerate the derived files."],
+            ["Verification", "tests/, screenshots/",
+             "Test cases, captured results and the diagrams embedded in the report."],
+            ["Report", "generate_report.py, PAI_Basket_Analytics_Report.docx",
+             "Edit the report source and regenerate the Word submission with the stored figures."],
+        ],
+        [],
+    )
+    document.add_paragraph(
+        "Git tracks source files, migration revisions, coursework data and report evidence. "
+        "The local .env holds credentials, .venv contains installed dependencies, and data/activity.log "
+        "records runtime events. The project excludes these local files from Git."
     )
 
     word_count = sum(len(re.findall(r"\b[\w'-]+\b", text)) for text in main_text)
