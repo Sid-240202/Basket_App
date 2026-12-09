@@ -126,6 +126,11 @@ def build_report() -> int:
         pair_counts.items(), key=lambda pair: (-pair[1], pair[0])
     )[0]
     mean_basket_size = sum(basket_sizes.values()) / summary["baskets"]
+    basket_presence = Counter(item for items in basket_members.values() for item in items)
+    mean_distinct_items = len(clean_result.items) / summary["baskets"]
+    baskets_with_repeats = sum(basket_sizes[key] > len(items) for key, items in basket_members.items())
+    pair_share_given_right = pair_baskets / basket_presence[pair_right]
+    pair_left_share = basket_presence[pair_left] / summary["baskets"]
     folds = evaluate()
     graph_rates = [fold.graph_rate for fold in folds]
     baseline_rates = [fold.baseline_rate for fold in folds]
@@ -184,7 +189,7 @@ def build_report() -> int:
     add_paragraph(
         document,
         (
-            f"I built a web app to explore the supermarket basket data. It has a browser dashboard, "
+            f"The project explores supermarket basket data through a browser dashboard, "
             f"a FastAPI web service and a Supabase PostgreSQL database. The supplied CSV "
             f"(Anon., n.d.) has "
             f"{clean_result.source_rows:,} rows. The app checks for Member_number, Date and "
@@ -196,7 +201,7 @@ def build_report() -> int:
             f"sign in to use the app. Passwords are stored as Argon2id hashes, passwords must be "
             f"at least 12 characters, and login tokens last 30 minutes. The database migration "
             f"tool can add the user table without removing basket data. The file has only three "
-            f"fields, so I do not make claims about prices, sales or customer backgrounds."
+            f"fields and supports analysis of purchases, products and dates."
         ),
         main_text,
     )
@@ -205,13 +210,11 @@ def build_report() -> int:
         (
             "1. Project and AI",
             (
-                "I built the app to make the data easier to explore and prepare for possible AI work. "
-                "I count all rows for one member on one date as a basket. This lets me compare basket "
-                "sizes and items bought together, but it may join separate visits because the file "
-                "has no receipt number or visit time. The dashboard shows popular items, monthly "
-                "activity, basket sizes, active members, common item pairs and suggestions. These "
-                "summaries could help with future association-rule work, but I did not train an AI "
-                "model. Better receipt details would make the results more reliable."
+                "The application supports two tasks: exploring basket activity and ranking groups "
+                "of products that appear together. The dataset has member, date and item fields. "
+                "A member and date identify an observed basket, so separate visits on the same day "
+                "are merged. The dashboard exposes activity, basket sizes and pair counts. An offline "
+                "evaluation checks whether the same graph can also rank useful recommendations."
             ),
         ),
         (
@@ -222,51 +225,45 @@ def build_report() -> int:
                 "It also needs to be clear to use, reliable when data is invalid, and easy to change. "
                 "The app also includes CSV export, activity logs, input checks, record changes, "
                 "configuration settings, unit tests and a README. "
-                "I used FastAPI, SQLAlchemy, Alembic and a dashboard made with HTML, CSS and "
-                "JavaScript. Supabase PostgreSQL is the only database. Keeping the dashboard separate "
-                "from the API means the page does not manage database tables itself. The API checks "
-                "request values, and the CSV cleaner reports rows it cannot use. My improvement "
-                "focus in this version is reliable data counts and clearer evidence for the algorithm: "
-                "this version keeps item quantities separate from basket counts, includes items from "
-                "single-item baskets in the graph, and exports cleaned data. A public version would "
-                "also need user roles, limits on repeated requests and safer handling of shared data "
-                "and keys. The project requirements came from the assessment scenario "
+                "The interface groups workflows into Overview, Explore, Relationships and Manage. "
+                "The API validates requests, and the cleaner counts rejected rows. "
+                "The project requirements are set out in the assessment scenario "
                 "(University of Warwick, n.d.-c)."
             ),
         ),
         (
             "3. How I built the app",
             (
-                "I split the code into parts with different jobs. DataLoader reads the CSV, DataCleaner "
+                "The application separates its responsibilities across classes. DataLoader reads the CSV, DataCleaner "
                 "checks and tidies each row, and DataExporter saves a cleaned CSV. SQLAlchemy models "
                 "describe users, members, items, baskets and basket items. BasketRepository reads and "
                 "changes database records, ActivityLogger writes event logs, and ItemCooccurrenceGraph "
                 "counts item pairs and makes suggestions. FastAPI routes call the repository and "
                 "analytics code. The browser calls those routes to show charts, filters and export "
                 "controls. Figure A1 shows the request flow and schema. This keeps database work out "
-                "of the page and makes the data cleaner "
-                "and graph easier to test on their own. One part could be better: BasketRepository "
-                "also has analytics queries. A separate analytics class would make these easier to "
-                "change. I chose an API and a browser dashboard instead of a command-line menu because "
-                "the charts and filters are easier to use on a page. The app rebuilds the item graph "
-                "for each suggestion. This keeps results fresh after edits but repeats work. A larger "
-                "app could save or update the graph. This is linked to the class work on object-oriented "
-                "programming (Kayhani, 2026)."
+                "of the page and lets the cleaner and graph run without a database. The repository "
+                "takes a SQLAlchemy session, so integration tests can exercise the same methods with "
+                "a disposable database. The recommendation route relies on the graph's public ranking "
+                "method, leaving its adjacency representation internal. BasketRepository still handles "
+                "both record changes and analytical queries. Separating those responsibilities would "
+                "let the reporting queries change with fewer dependencies on CRUD code. These design "
+                "choices apply the course material on object-oriented programming (Kayhani, 2026)."
             ),
         ),
         (
             "4. Cleaning the data and storing it",
             (
-                f"I checked all {clean_result.source_rows:,} rows in the supplied dataset (Anon., n.d.). "
+                f"The cleaning pipeline processed all {clean_result.source_rows:,} rows in the supplied dataset (Anon., n.d.). "
                 f"The required fields were filled in, "
                 f"and the dates were valid, from 1 January 2014 to 30 December 2015. There were "
                 f"{clean_result.repeated_rows:,} extra rows for member, date and item combinations "
-                f"that had appeared before. I count each repeat as another item and save it as a "
-                f"quantity. The file cannot tell me whether a repeat is a duplicate or another unit "
-                f"someone bought, so this is an assumption. I remove extra spaces and treat upper- "
-                f"and lower-case item names as the same. The cleaner rejects blank fields, bad dates "
-                f"and member numbers that are not positive integers. I convert dates to year-month-"
-                f"day form and use the member number plus date as the basket ID. It rejected "
+                f"that had appeared before. The cleaner keeps each repeat as a unit because the source "
+                f"gives no way to distinguish duplicates from extra purchases. Counting distinct items "
+                f"would change the size of {baskets_with_repeats:,} baskets and lower the mean from "
+                f"{mean_basket_size:.2f} to {mean_distinct_items:.2f}. The graph already uses item "
+                f"presence, so this choice changes volume measures without changing pair counts. "
+                f"The cleaner normalises whitespace and case, rejects blank fields, invalid dates "
+                f"and non-positive member numbers, and converts dates to ISO format. It rejected "
                 f"{clean_result.rejected_rows} rows in this file. The cleaned rows are saved in "
                 f"data/cleaned_basket_items.csv. This work also draws on class material about file "
                 f"handling and exceptions (University of Warwick, n.d.-a)."
@@ -294,44 +291,38 @@ def build_report() -> int:
     )
     add_paragraph(
         document,
-        "Foreign keys link related rows. The database has indexes for member, date and item searches, "
-        "a unique member/date rule for baskets, and a check that quantity is positive. Migration 0001 "
-        "can create a database or add the user table without deleting basket records. Reloading the "
-        "CSV replaces its current data. Adding an item already in a basket increases its quantity; "
-        "an update sets the quantity, and deleting the last item removes the empty basket. These "
-        "operations cover create, read, update and delete (Croft, 2026b). Members and items are stored "
-        "once, and basket_items links them to baskets. Its two-part key stops the same item being "
-        "listed twice in one basket. The member/date rule can combine two visits on the same day. "
-        "Dates use year-month-day text, so every part of the app must keep that format. All signed-in "
-        "users share this dataset. The dashboard offers a few set, read-only SQL examples; users "
-        "cannot enter their own SQL.",
+        "The basket_items composite key enforces one line per item per basket. Keeping quantity on "
+        "that line allows item volume to use SUM(quantity), while counting transactions gives basket "
+        "activity (Croft, 2026b). Adding the same item increments quantity. An update replaces the "
+        "quantity, and deleting the last item removes the empty basket. Alembic migration 0001 can "
+        "create the schema or add the users table while preserving existing basket rows. Reloading "
+        "the CSV replaces the shared basket data. Indexes cover member, transaction date and the item "
+        "foreign key. The item-name filter uses contains matching, so the foreign-key index alone "
+        "does not establish its performance. ISO date strings support ordered range comparisons, "
+        "but the database column leaves date validation to the application.",
         main_text,
     )
     sections_after_schema = [
         (
             "5. Data structures and steps",
             (
-                "I used a graph to show which items appear in the same basket. Each item is a point, "
-                "and a line connects two items bought together. The line's number is how many baskets "
-                "they share. The graph saves only pairs that were seen in the data "
-                f"({graph_edge_count:,} of {possible_graph_edges:,} possible pairs), instead of "
-                "saving every possible pair. I use item sets, so buying two units of one item does "
-                "not count as two item pairings. To suggest items, the app keeps the five most common "
-                "partners and uses alphabetical order to break ties. For whole milk, the top results "
+                "Each product is a node in an undirected graph. Edge weights count shared baskets, "
+                "so two units of one item add at most one co-occurrence with another product. "
+                "The adjacency list gives direct access to an item's neighbours and stores "
+                f"{graph_edge_count:,} of {possible_graph_edges:,} possible edges. Recommendations "
+                "rank partners by shared baskets and break ties alphabetically. For whole milk, the top results "
                 f"are {', '.join(f'{name} ({count})' for name, count in example_recommendations)}. "
                 f"The three items with the largest total pair counts are "
                 f"{', '.join(f'{name} ({score})' for name, score in graph_hubs)}. This total counts "
-                "all pairings, including repeat co-occurrences. The graph uses an adjacency list. "
-                "Building it needs about O(Σ k²) pair checks, where k is each basket's item count, and "
-                "it stores O(V + E) data for V items and E observed pairs. For suggestions, "
-                "`heapq.nsmallest` keeps the top five partners, ordered by count and then name. With "
-                "d partners and a requested top k, this takes O(d log k) time when k < d; it sorts "
-                "the full list when k >= d. The SQL example in Appendix C counts pairs too, using "
-                "a self-join and an ID order so each pair appears once. These methods do more work "
-                "when baskets get larger. The API currently rebuilds the whole graph for each request, "
-                "so that cost is repeated. The results show which items appeared together; they do not "
-                "prove one item caused another purchase, and I did not train a machine-learning model. "
-                "This uses ideas from class about graphs and algorithm size (Croft, 2026a)."
+                "all pairings, including repeat co-occurrences. Construction enumerates k(k−1)/2 "
+                "pairs for a basket with k distinct items. With R input lines, construction takes "
+                "O(R + Σk²) with fixed-cost item comparisons. Graph storage "
+                "is O(V + E) for V items and E observed pairs. The heap-based top-k selection runs in "
+                "O(d log(k+1)) for k below the number of neighbours d, after the graph is built. "
+                "Sorting all d neighbours is appropriate when all are requested. The SQL self-join "
+                "in Appendix C uses an ID order to count each pair once and reproduces the top pair "
+                "through a separate implementation. This applies the graph and complexity concepts "
+                "covered in class (Croft, 2026a)."
             ),
         ),
         (
@@ -346,7 +337,10 @@ def build_report() -> int:
                 f"the most item records ({member_purchase_count:,}). The busiest date is "
                 f"{busiest_day}, with {busiest_day_baskets:,} baskets. The most common pair is "
                 f"{pair_left} and {pair_right}, found together in {pair_baskets:,} baskets. "
-                f"The average basket has {mean_basket_size:.2f} item records. The dashboard has three "
+                f"Although this pair leads by count, {pair_left} appeared in {pair_share_given_right:.1%} "
+                f"of baskets containing {pair_right} and {pair_left_share:.1%} of all baskets. "
+                f"The high count therefore reflects common items and provides weak evidence for promoting "
+                f"this specific pairing. The dashboard has three "
                 f"visuals: a bar chart of popular items, a line chart of monthly baskets and a bar "
                 f"chart of basket sizes (Figure A2). The basket-size chart shows the first 12 size "
                 f"groups, and the line chart shows the latest 12 months; the API can return the full "
@@ -360,8 +354,8 @@ def build_report() -> int:
             "7. Testing, security and evaluation",
             (
                 "Earlier checks caught two counting problems. Counting each cleaned line inflated "
-                "basket totals, so I counted each member and date once. The graph omitted items from "
-                "single-item baskets, so I added each item before counting pairs. This revision used "
+                "basket totals. The corrected count uses each member and date once. The graph omitted "
+                "items from single-item baskets, so node creation now precedes pair counting. Verification used "
                 "unittest (Croft, 2026c; Python Software Foundation, n.d.). All 12 local tests and 12 "
                 "integration tests passed (Figure A6 and Figure A7). Integration used an isolated PostgreSQL "
                 "17.11 instance with synthetic records. Hosted Supabase connectivity remains unverified "
@@ -375,51 +369,44 @@ def build_report() -> int:
         (
             "8. Tools and AI use",
             (
-                "I used FastAPI for the web service and authentication (FastAPI, n.d.-b), SQLAlchemy "
+                "The application uses FastAPI for the web service and authentication (FastAPI, n.d.-b), SQLAlchemy "
                 "for the database (SQLAlchemy, n.d.-b), Alembic for migrations (Alembic, n.d.) "
                 "and Supabase for PostgreSQL (Supabase, n.d.). The app "
                 "also uses pwdlib for password hashing, PyJWT for login tokens and python-dotenv "
                 "for local settings (python-dotenv, n.d.). A setup tool reads the database password "
                 "without echoing it. The ignored .env holds credentials, and .env.example lists blank "
                 "settings for setup. "
-                "The dashboard uses HTML, CSS and JavaScript. Python tools handle CSV files, dates "
-                "and logs. I used SQLAlchemy and PostgreSQL rather than a local SQLite database so "
-                "the app can use the hosted Supabase database; this adds setup needs, including a "
-                "database URL and a separate test database. My AI use is Level 3 (AI Collaboration) "
-                "on the AI Assessment Scale (Perkins et al., 2024). ChatGPT/Codex and Copilot helped "
-                "with design discussion, selected code "
-                "and this report revision. I checked claims against the project and data during this "
-                "revision, and I will review and edit the final text before submission. I am "
-                "responsible for understanding the work and declaring how I used AI, as required by "
-                "Warwick's guidance (University of Warwick, n.d.-b)."
+                "A local SQLite file would simplify installation. PostgreSQL supports the hosted "
+                "dashboard and Alembic tests against the deployment database engine, at the cost "
+                "of provisioning and credentials. The standard CSV library is sufficient for the "
+                "three input fields, and a custom adjacency list keeps the co-occurrence logic small "
+                "enough to inspect directly."
             ),
         ),
         (
-            "9. What I learned and what I would change",
+            "9. Critical reflection and priorities",
             (
-                "The tables fit this dataset because they store each member and item once and support "
-                "the searches the app needs. The indexes help lookup, but do not remove the work of "
-                "grouping rows or counting pairs. I have not benchmarked a larger dataset, so the "
-                "complexity gives a warning, not a measured speed result. At higher volume, saving "
-                "pair counts or updating them after each basket change could reduce repeated work. "
-                "Sending exports in pages would also avoid loading up to 50,000 rows at once. The "
-                "member/date rule may combine separate visits, and repeated rows may be duplicates "
-                "or extra units. I would test a smoothed association score and evaluate it on later "
-                "dates to address the baseline gap. The largest "
-                "design trade-off is that all signed-in users can change one shared dataset. Password "
-                "hashing and generic login errors help, but the app has no user roles, private data, "
-                "password reset or rate limit. The local .env is not tracked by Git; a deployed app "
-                "should keep keys in a managed secret store. Better receipt IDs, access rules and "
-                "tested recommendations are useful next steps."
+                "For a shared deployment, the first priority is to restrict import and editing to "
+                "authorised roles. Authentication currently identifies users, and every signed-in "
+                "user can change the same basket data. The next database change would be a DATE "
+                "column after validating legacy strings, so PostgreSQL can enforce calendar dates. "
+                "The purchase-creation failure showed the cost of keeping date types aligned by "
+                "convention. The graph rebuilds on every lookup, which reflects edits immediately "
+                "but repeats the database read and pair counts. Before caching, measure response "
+                "times at different basket volumes and verify invalidation after import and CRUD. "
+                "For recommendation ranking, the tested popularity baseline is the stronger starting "
+                "point. Compare any alternative with that baseline on later dates and report results "
+                "for common and rare items separately. Receipt identifiers would improve both "
+                "evaluations by distinguishing visits on the same day."
             ),
         ),
         (
             "10. Conclusion",
             (
-                "I built an app to load, search and study the basket data. It uses Python, SQL, sign-in, "
-                "charts and item suggestions. I also explained what the data cannot tell us. Before "
-                "adding more analysis, I would improve the visit details and control who can change "
-                "the data."
+                "The application links validated CSV import, relational storage and a dashboard. "
+                "The graph gives inspectable pair counts, while held-out evaluation shows why a "
+                "simple comparator matters for recommendations. Improving basket identification and "
+                "controlling write access take priority over adding more ranking features."
             ),
         ),
     ]
@@ -451,7 +438,7 @@ def build_report() -> int:
                 ),
                 (
                     "7.3 Ten-fold recommendation evaluation",
-                    f"I grouped baskets by member, shuffled the member IDs with seed {SEED} and split "
+                    f"The evaluation grouped baskets by member, shuffled member IDs with seed {SEED} and split "
                     f"them into {FOLDS} folds. Each fold rebuilt the graph and the basket-frequency "
                     "baseline on the other nine folds, keeping each member entirely in one partition "
                     "(scikit-learn developers, n.d.). Each distinct item in a held-out basket was "
@@ -459,18 +446,36 @@ def build_report() -> int:
                     "excluded from scoring. Hit@5 measures how often a top-five suggestion matches "
                     "any of the remaining items. The baseline recommends the most frequent training "
                     "items, excluding the known item. "
-                    f"Across {sum(fold.queries for fold in folds):,} queries, the mean fold Hit@5 "
-                    f"was {graph_mean:.2%} for the graph and {baseline_mean:.2%} for popularity. "
-                    f"The graph outperformed popularity in {graph_wins} of {FOLDS} folds (Appendix B). "
-                    "The graph supports item-pair exploration, while these results favour popularity "
-                    "for this recommendation task. The split tests transfer to held-out members on "
-                    "these data. It leaves future-period performance open.",
+                    f"The evaluation scored {sum(fold.eligible_baskets for fold in folds):,} baskets "
+                    f"and {sum(fold.queries for fold in folds):,} queries. Mean fold Hit@5 was "
+                    f"{graph_mean:.2%} for the graph and {baseline_mean:.2%} for popularity, a "
+                    f"{(baseline_mean - graph_mean) * 100:.2f}-percentage-point gap. The graph won "
+                    f"{graph_wins} of {FOLDS} folds (Appendix B). This evaluates completion of observed "
+                    "baskets for held-out members. Future-period performance and recommendation uptake "
+                    "would require different evidence.",
                 ),
             ]
             for subheading, detail in validation_sections:
                 document.add_heading(subheading, level=2)
                 main_text.append(subheading)
                 add_paragraph(document, detail, main_text)
+        if heading.startswith("8."):
+            ai_heading = "8.1 AI-use disclosure"
+            document.add_heading(ai_heading, level=2)
+            main_text.append(ai_heading)
+            add_paragraph(
+                document,
+                "The coursework brief permits AI Collaboration for specific tasks and requires "
+                "the student to critically evaluate and modify AI-generated material used in the "
+                "submission (University of Warwick, n.d.-e). OpenAI Codex assisted with report drafting "
+                "and revision, literature and citation checks, the grouped evaluation script, integration "
+                "tests, the PostgreSQL date fix and capture of the test and dashboard outputs. Earlier "
+                "project disclosure records GitHub Copilot assistance with design and selected code. "
+                "Appendix C identifies the files and evidence used to verify these contributions. "
+                "Warwick's guidance also calls for disclosure through the submission procedure "
+                "(University of Warwick, n.d.-b).",
+                main_text,
+            )
 
     document.add_page_break()
     document.add_heading("References", level=1)
@@ -517,14 +522,6 @@ def build_report() -> int:
             "Classes and Object-oriented Programming",
         ),
         (
-            "Perkins, M., Furze, L., Roe, J. & MacVaugh, J. (2024) ‘The Artificial Intelligence "
-            "Assessment Scale (AIAS): A framework for ethical integration of generative AI in "
-            "educational assessment’, Journal of University Teaching and Learning Practice, "
-            "21(6). Available from: https://doi.org/10.53761/q3azde36 "
-            "(Accessed: 9 December 2026).",
-            "Journal of University Teaching and Learning Practice",
-        ),
-        (
             "Pydantic (n.d.) ‘Fields’. Available from: "
             "https://docs.pydantic.dev/latest/concepts/fields/ (Accessed: 9 December 2026).",
             "Fields",
@@ -568,10 +565,10 @@ def build_report() -> int:
             "Activity 1: File Handling, Exception Handling and Advanced Structures",
         ),
         (
-            "University of Warwick (n.d.-b) ‘Artificial Intelligence and Academic Integrity’. "
+            "University of Warwick (n.d.-b) ‘Artificial Intelligence’. "
             "Available from: https://warwick.ac.uk/students/academic-essentials/academic-integrity/"
             "artificial-intelligence/ (Accessed: 9 December 2026).",
-            "Artificial Intelligence and Academic Integrity",
+            "‘Artificial Intelligence’",
         ),
         (
             "University of Warwick (n.d.-c) ‘PAI WM9QF-15 Individual Assessment Scenario’ "
@@ -585,12 +582,22 @@ def build_report() -> int:
             "Course material.",
             "PAI WM9QF-15 PGT 100-Point Student-facing Marking Rubric",
         ),
+        (
+            "University of Warwick (n.d.-e) ‘PAI WM9QF-15 Individual – Coursework Brief and Front Sheet "
+            "PGT’ [Coursework brief]. WM9QF-15 Programming for Artificial Intelligence. Course material.",
+            "PAI WM9QF-15 Individual – Coursework Brief and Front Sheet PGT",
+        ),
     ]
     for reference, italic_title in references:
         add_reference(document, reference, italic_title)
 
     document.add_page_break()
     document.add_heading("Appendix A. Figures and test evidence", level=1)
+    document.add_paragraph(
+        "Figure A1 comes from the project architecture diagram. Figures A2–A5 show the application "
+        "using the supplied coursework data. Figures A6–A9 show captured verification output "
+        "from the local Python and PostgreSQL runs."
+    )
     figures = [
         ("architecture_schema.png", "Figure A1. Application architecture and relational schema."),
         ("dashboard.png", "Figure A2. Overview dashboard with item, monthly and basket-size charts."),
@@ -631,7 +638,7 @@ def build_report() -> int:
     )
 
     document.add_page_break()
-    document.add_heading("Appendix C. SQL example and rubric mapping", level=1)
+    document.add_heading("Appendix C. SQL and implementation evidence", level=1)
     document.add_heading("C.1 Most frequent item pair", level=2)
     query = document.add_paragraph(
         "SELECT LEAST(i1.item_name, i2.item_name) AS item_a,\n"
@@ -652,12 +659,19 @@ def build_report() -> int:
     document.add_heading("C.2 Rubric mapping", level=2)
     document.add_paragraph("Evidence is mapped to the published rubric (University of Warwick, n.d.-d).")
     rubric_rows = [
-        ["LO1", "Modular design and graph algorithm", "Sections 3 and 5, Figure A1"],
-        ["LO2", "Pipeline, interface and testing", "Sections 4, 6 and 7, Figures A2–A8"],
-        ["LO3", "Relational storage and safe SQL", "Sections 4 and 7.2, Figure A9 and Appendix C.1"],
-        ["Report", "Results, evaluation and reflection", "Sections 6–10 and Appendix B"],
+        ["LO1", "Modular design, adjacency list and heap ranking", "Sections 3 and 5, Figure A1, basket_app/analytics.py"],
+        ["LO2", "CSV validation, browser workflow, tests and evaluation", "Sections 4, 6 and 7, Figures A2–A8, tests/ and validate_recommendations.py"],
+        ["LO3", "Relational constraints, migrations, CRUD and safe SQL", "Sections 4 and 7.2, Figure A9, Appendix C.1 and migrations/"],
     ]
     add_table(document, ["Area", "Evidence", "Location"], rubric_rows, [])
+    document.add_heading("C.3 Reproducing the results", level=2)
+    document.add_paragraph(
+        "README.md describes setup for the application and the disposable PostgreSQL test database. "
+        "Run python -m unittest discover -s tests -v from the project folder. The database tests use "
+        "SUPABASE_TEST_DB_URL and recreate tables in that test database. Run python validate_recommendations.py "
+        "to regenerate data/recommendation_cross_validation.csv from the supplied CSV and seed. "
+        "Run python export_cleaned_data.py to recreate the cleaned data."
+    )
 
     word_count = sum(len(re.findall(r"\b[\w'-]+\b", text)) for text in main_text)
     if word_count > MAX_MAIN_WORDS:
