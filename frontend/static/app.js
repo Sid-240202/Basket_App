@@ -1,0 +1,452 @@
+const state = {
+  token: localStorage.getItem("basketly_token"),
+  user: null,
+  records: [],
+  recordRequestId: 0,
+  recordPage: 0,
+  recordPageSize: 50,
+  items: [],
+  toastTimer: null,
+};
+
+const pageNames = {
+  overview: "Overview",
+  explore: "Explore data",
+  relationships: "Item relationships",
+  manage: "Manage baskets",
+};
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (character) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[character]);
+}
+
+async function request(path, options = {}) {
+  const headers = new Headers(options.headers || {});
+  if (state.token) headers.set("Authorization", `Bearer ${state.token}`);
+  if (typeof options.body === "string") headers.set("Content-Type", "application/json");
+  let response;
+  try {
+    response = await fetch(path, { ...options, headers });
+  } catch {
+    throw new Error("Cannot reach the Basketly service. Check that the server is running.");
+  }
+  if (response.status === 204) return null;
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = payload.detail;
+    throw new Error(Array.isArray(detail) ? detail.map((item) => item.msg).join("; ") : detail || `Request failed (${response.status}).`);
+  }
+  return payload;
+}
+
+function showToast(message, isError = false) {
+  const toast = document.querySelector("#toast");
+  toast.textContent = message;
+  toast.classList.toggle("is-error", isError);
+  toast.classList.add("is-visible");
+  clearTimeout(state.toastTimer);
+  state.toastTimer = setTimeout(() => toast.classList.remove("is-visible"), 3300);
+}
+
+function setAuthMessage(message, isError = true) {
+  const node = document.querySelector("#auth-message");
+  node.textContent = message;
+  node.style.color = isError ? "#b94a36" : "#47745d";
+}
+
+function showAuth() {
+  document.querySelector("#app-screen").classList.add("is-hidden");
+  document.querySelector("#auth-screen").classList.remove("is-hidden");
+}
+
+function showApp() {
+  document.querySelector("#auth-screen").classList.add("is-hidden");
+  document.querySelector("#app-screen").classList.remove("is-hidden");
+  document.querySelector("#user-name").textContent = state.user.username;
+  document.querySelector("#user-avatar").textContent = state.user.username.slice(0, 1).toUpperCase();
+  const weekday = new Intl.DateTimeFormat(undefined, { weekday: "long" }).format(new Date()).toUpperCase();
+  setText("#overview-greeting", `${weekday}, YOUR DATA AT A GLANCE`);
+}
+
+function switchAuth(mode) {
+  const register = mode === "register";
+  document.querySelector("#login-form").classList.toggle("is-hidden", register);
+  document.querySelector("#register-form").classList.toggle("is-hidden", !register);
+  document.querySelector("#auth-title").textContent = register ? "A fresh start." : "Good to see you.";
+  document.querySelector("#auth-subtitle").textContent = register ? "Create an account to explore your basket data." : "Sign in to pick up where you left off.";
+  document.querySelectorAll(".auth-tab").forEach((tab) => {
+    const active = tab.dataset.auth === mode;
+    tab.classList.toggle("is-active", active);
+    tab.setAttribute("aria-selected", String(active));
+  });
+  setAuthMessage("", false);
+}
+
+function setView(view) {
+  if (!pageNames[view]) return;
+  document.querySelectorAll(".page-view").forEach((page) => page.classList.toggle("is-hidden", page.dataset.page !== view));
+  document.querySelectorAll(".nav-link[data-view]").forEach((link) => link.classList.toggle("is-active", link.dataset.view === view));
+  document.querySelector("#page-crumb").textContent = pageNames[view];
+  if (view === "explore") loadRecords();
+  if (view === "relationships") loadRelationships();
+  if (view === "manage") loadManageRecords();
+}
+
+function number(value) {
+  return Number(value || 0).toLocaleString();
+}
+
+function setText(selector, value) {
+  document.querySelector(selector).textContent = value;
+}
+
+async function loadOverview() {
+  const [summary, topItems, monthly, sizes, active] = await Promise.all([
+    request("/api/summary"),
+    request("/api/analytics/top-items?limit=7"),
+    request("/api/analytics/monthly-activity"),
+    request("/api/analytics/basket-sizes"),
+    request("/api/analytics/active-members?limit=5"),
+  ]);
+  setText("#metric-records", number(summary.records));
+  setText("#metric-members", number(summary.members));
+  setText("#metric-items", number(summary.items));
+  setText("#metric-baskets", number(summary.baskets));
+  document.querySelector("#empty-state").classList.toggle("is-hidden", summary.baskets > 0);
+  document.querySelector("#dashboard-data").classList.toggle("is-hidden", summary.baskets === 0);
+  if (!summary.baskets) return;
+
+  const maxPurchases = Math.max(...topItems.map((row) => row.purchases), 1);
+  document.querySelector("#top-items-chart").innerHTML = topItems.map((row) => `
+    <div class="bar-row"><span class="bar-name" title="${escapeHtml(row.item_name)}">${escapeHtml(row.item_name)}</span>
+    <div class="bar-track"><div class="bar-fill" style="width:${Math.max(3, row.purchases / maxPurchases * 100)}%"></div></div>
+    <span class="bar-value">${number(row.purchases)}</span></div>`).join("");
+  renderMonthly(monthly);
+  renderSizes(sizes);
+  document.querySelector("#active-members").innerHTML = active.map((row, index) => `
+    <div class="member-row"><span class="member-rank">${index + 1}</span><span>Member ${number(row.member_number)}</span><strong>${number(row.purchases)} items · ${number(row.baskets)} baskets</strong></div>`).join("");
+  const range = monthly.length ? `${monthly[0].month.slice(0, 4)} — ${monthly.at(-1).month.slice(0, 4)}` : "All dates";
+  setText("#dataset-period", range);
+  if (topItems.length) {
+    setText("#insight-title", `${topItems[0].item_name} is a favourite.`);
+    setText("#insight-copy", `It appears ${number(topItems[0].purchases)} times across the dataset. See which items shoppers pair with it.`);
+  }
+}
+
+function renderMonthly(rows) {
+  const node = document.querySelector("#monthly-chart");
+  if (!rows.length) {
+    node.innerHTML = '<div class="table-empty">Monthly activity will appear here.</div>';
+    return;
+  }
+  const data = rows.slice(-12);
+  const width = 520, height = 145, left = 5, right = 10, top = 10, bottom = 22;
+  const max = Math.max(...data.map((item) => item.baskets), 1);
+  const points = data.map((item, index) => ({
+    x: left + (data.length === 1 ? 0 : index * (width - left - right) / (data.length - 1)),
+    y: top + (1 - item.baskets / max) * (height - top - bottom),
+    month: item.month,
+  }));
+  const path = points.map((point, index) => `${index ? "L" : "M"}${point.x},${point.y}`).join(" ");
+  const area = `${path} L${points.at(-1).x},${height - bottom} L${points[0].x},${height - bottom} Z`;
+  const labels = points.filter((_, index) => index % Math.ceil(points.length / 6) === 0 || index === points.length - 1);
+  node.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Monthly basket activity">
+    <defs><linearGradient id="monthlyFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#df956d" stop-opacity=".2"/><stop offset="1" stop-color="#df956d" stop-opacity="0"/></linearGradient></defs>
+    <line class="line-grid" x1="${left}" y1="${height * .35}" x2="${width - right}" y2="${height * .35}"/>
+    <line class="line-grid" x1="${left}" y1="${height * .7}" x2="${width - right}" y2="${height * .7}"/>
+    <path class="line-area" d="${area}"/><path class="line-path" d="${path}"/>
+    ${points.map((point) => `<circle class="line-point" cx="${point.x}" cy="${point.y}" r="2.6"><title>${escapeHtml(point.month)}: ${number(data.find((row) => row.month === point.month).baskets)} baskets</title></circle>`).join("")}
+    ${labels.map((point) => `<text class="line-label" x="${point.x}" y="${height - 3}" text-anchor="middle">${escapeHtml(point.month.slice(2))}</text>`).join("")}
+  </svg>`;
+}
+
+function renderSizes(rows) {
+  const data = rows.slice(0, 12);
+  const max = Math.max(...data.map((item) => item.basket_count), 1);
+  document.querySelector("#basket-size-chart").innerHTML = data.map((item) => `
+    <div class="size-column" title="${number(item.basket_count)} baskets"><i style="height:${Math.max(4, item.basket_count / max * 95)}%"></i><span>${number(item.basket_size)}</span></div>`).join("");
+}
+
+function queryString(params) {
+  const query = new URLSearchParams();
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== "" && value !== null && value !== undefined) query.set(key, value);
+  });
+  return query.toString();
+}
+
+async function loadRecords(event) {
+  if (event) event.preventDefault();
+  const form = document.querySelector("#filter-form");
+  const values = Object.fromEntries(new FormData(form).entries());
+  const query = queryString({ ...values, limit: 50000 });
+  const requestId = ++state.recordRequestId;
+  try {
+    const rows = await request(`/api/records?${query}`);
+    if (requestId !== state.recordRequestId) return;
+    state.records = rows;
+    state.recordPage = 0;
+    renderRecords(rows);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+function renderRecords(rows) {
+  setText("#record-count", number(rows.length));
+  const start = state.recordPage * state.recordPageSize;
+  const pageRows = rows.slice(start, start + state.recordPageSize);
+  const tbody = document.querySelector("#records-body");
+  tbody.innerHTML = pageRows.map((row) => `
+    <tr><td>${number(row.member_number)}</td><td>${escapeHtml(row.purchase_date)}</td>
+    <td>${escapeHtml(row.item_name)}</td><td><span class="quantity-pill">${number(row.quantity)}</span></td>
+    <td>#${number(row.transaction_id)}</td></tr>`).join("");
+  document.querySelector("#records-empty").classList.toggle("is-hidden", rows.length > 0);
+  document.querySelector("#export-button").disabled = rows.length === 0;
+  const pagination = document.querySelector("#records-pagination");
+  const pageCount = Math.ceil(rows.length / state.recordPageSize);
+  pagination.classList.toggle("is-hidden", pageCount < 2);
+  if (rows.length) {
+    setText("#pagination-label", `Showing ${number(start + 1)}–${number(Math.min(start + state.recordPageSize, rows.length))} of ${number(rows.length)} records`);
+  }
+  document.querySelector("#previous-page").disabled = state.recordPage === 0;
+  document.querySelector("#next-page").disabled = state.recordPage >= pageCount - 1;
+}
+
+function changeRecordPage(direction) {
+  const pageCount = Math.ceil(state.records.length / state.recordPageSize);
+  state.recordPage = Math.max(0, Math.min(pageCount - 1, state.recordPage + direction));
+  renderRecords(state.records);
+}
+
+function exportRecords() {
+  if (!state.records.length) return;
+  const columns = ["transaction_id", "member_number", "purchase_date", "item_id", "item_name", "quantity"];
+  const csv = [columns.join(","), ...state.records.map((row) => columns.map((key) => `"${String(row[key] ?? "").replaceAll('"', '""')}"`).join(","))].join("\n");
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  link.download = "filtered_basket_records.csv";
+  link.click();
+  URL.revokeObjectURL(link.href);
+}
+
+async function loadRelationships() {
+  try {
+    const [pairs, items] = await Promise.all([
+      request("/api/analytics/common-pairs?limit=12"),
+      request("/api/items"),
+    ]);
+    state.items = items;
+    document.querySelector("#pair-list").innerHTML = pairs.length ? pairs.map((row, index) => `
+      <div class="pair-row"><span class="pair-rank">${String(index + 1).padStart(2, "0")}</span>
+      <div class="pair-items"><span class="item-chip">${escapeHtml(row.item_a)}</span><span class="pair-amp">&amp;</span><span class="item-chip">${escapeHtml(row.item_b)}</span></div>
+      <div class="pair-count"><strong>${number(row.baskets_together)}</strong><small>baskets</small></div></div>`).join("") : '<p class="table-empty">No pairings available yet.</p>';
+    const select = document.querySelector("#recommend-item");
+    const previous = select.value;
+    select.innerHTML = items.map((item) => `<option value="${escapeHtml(item)}">${escapeHtml(item)}</option>`).join("");
+    if (items.includes(previous)) select.value = previous;
+    await loadRecommendations();
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function loadRecommendations() {
+  const itemName = document.querySelector("#recommend-item").value;
+  if (!itemName) return;
+  try {
+    const rows = await request(`/api/analytics/recommendations?${queryString({ item_name: itemName, limit: 5 })}`);
+    document.querySelector("#recommendations").innerHTML = rows.length ? rows.map((row) => `
+      <div class="recommendation-item"><span>${escapeHtml(row.item_name)}</span><span>${number(row.baskets_together)} together</span></div>`).join("") : '<div class="recommendation-item"><span>No pairings found for this item.</span></div>';
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function loadManageRecords() {
+  const params = {
+    member_number: document.querySelector("#manage-member").value,
+    item_name: document.querySelector("#manage-item").value.trim(),
+    limit: 100,
+  };
+  try {
+    const rows = await request(`/api/records?${queryString(params)}`);
+    document.querySelector("#manage-records").innerHTML = rows.length ? rows.map((row) => `
+      <div class="manage-record" data-transaction="${row.transaction_id}" data-item="${row.item_id}">
+        <div><strong>${escapeHtml(row.item_name)}</strong><small>Member ${number(row.member_number)} · ${escapeHtml(row.purchase_date)} · basket #${number(row.transaction_id)}</small></div>
+        <div class="manage-controls"><input aria-label="Quantity" type="number" min="1" value="${row.quantity}"><button class="mini-action" data-action="update">Save</button><button class="mini-action delete" data-action="delete">×</button></div>
+      </div>`).join("") : '<div class="table-empty">No basket lines match. Try another member or item.</div>';
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function refreshDashboard(showMessage = false) {
+  const button = document.querySelector("#refresh-button");
+  button.disabled = true;
+  button.classList.add("is-loading");
+  try {
+    await loadOverview();
+    const visible = document.querySelector(".page-view:not(.is-hidden)")?.dataset.page;
+    if (visible === "explore") await loadRecords();
+    if (visible === "relationships") await loadRelationships();
+    if (visible === "manage") await loadManageRecords();
+    if (showMessage) showToast("Dashboard data refreshed.");
+  } catch (error) {
+    showToast(error.message, true);
+  } finally {
+    button.disabled = false;
+    button.classList.remove("is-loading");
+  }
+}
+
+async function importDataset() {
+  const button = document.querySelector("#refresh-button");
+  button.disabled = true;
+  try {
+    const result = await request("/api/import", { method: "POST" });
+    await refreshDashboard();
+    showToast(`Loaded ${number(result.imported_rows)} item records. ${number(result.rejected_rows)} invalid rows skipped.`);
+  } catch (error) {
+    showToast(error.message, true);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function submitPurchase(event) {
+  event.preventDefault();
+  const values = Object.fromEntries(new FormData(event.currentTarget).entries());
+  values.member_number = Number(values.member_number);
+  values.quantity = Number(values.quantity);
+  try {
+    await request("/api/purchases", { method: "POST", body: JSON.stringify(values) });
+    event.currentTarget.reset();
+    event.currentTarget.elements.quantity.value = 1;
+    showToast("Basket item added.");
+    await refreshDashboard();
+    await loadManageRecords();
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function runQuery() {
+  const name = document.querySelector("#query-select").value;
+  try {
+    const result = await request(`/api/queries/${encodeURIComponent(name)}`);
+    document.querySelector("#query-output").textContent = `${result.sql}\n\n${JSON.stringify(result.rows, null, 2)}`;
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+document.querySelectorAll(".auth-tab").forEach((tab) => tab.addEventListener("click", () => switchAuth(tab.dataset.auth)));
+document.querySelector("#login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const values = Object.fromEntries(new FormData(event.currentTarget).entries());
+  try {
+    const token = await request("/auth/login", {
+      method: "POST",
+      body: new URLSearchParams({ username: values.identifier, password: values.password }),
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    });
+    state.token = token.access_token;
+    localStorage.setItem("basketly_token", state.token);
+    state.user = await request("/auth/me");
+    showApp();
+    await refreshDashboard();
+  } catch (error) {
+    setAuthMessage(error.message);
+  }
+});
+document.querySelector("#register-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const values = Object.fromEntries(new FormData(event.currentTarget).entries());
+  try {
+    await request("/auth/register", { method: "POST", body: JSON.stringify(values) });
+    const token = await request("/auth/login", {
+      method: "POST",
+      body: new URLSearchParams({ username: values.username, password: values.password }),
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    });
+    state.token = token.access_token;
+    localStorage.setItem("basketly_token", state.token);
+    state.user = await request("/auth/me");
+    showApp();
+    await refreshDashboard();
+  } catch (error) {
+    setAuthMessage(error.message);
+  }
+});
+document.querySelectorAll(".nav-link[data-view]").forEach((link) => link.addEventListener("click", () => setView(link.dataset.view)));
+document.querySelectorAll("[data-view-link]").forEach((link) => link.addEventListener("click", (event) => {
+  event.preventDefault();
+  setView(link.dataset.viewLink);
+}));
+document.querySelector("#signout-button").addEventListener("click", () => {
+  state.token = null;
+  state.user = null;
+  localStorage.removeItem("basketly_token");
+  showAuth();
+});
+document.querySelector("#refresh-button").addEventListener("click", importDataset);
+document.querySelectorAll("[data-import]").forEach((button) => button.addEventListener("click", importDataset));
+document.querySelector("#filter-form").addEventListener("submit", loadRecords);
+document.querySelector("#clear-filters").addEventListener("click", () => {
+  document.querySelector("#filter-form").reset();
+  loadRecords();
+});
+document.querySelector("#export-button").addEventListener("click", exportRecords);
+document.querySelector("#previous-page").addEventListener("click", () => changeRecordPage(-1));
+document.querySelector("#next-page").addEventListener("click", () => changeRecordPage(1));
+document.querySelector("#recommend-item").addEventListener("change", loadRecommendations);
+document.querySelector("#manage-search").addEventListener("click", loadManageRecords);
+document.querySelector("#manage-item").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") loadManageRecords();
+});
+document.querySelector("#manage-records").addEventListener("click", async (event) => {
+  const button = event.target.closest("button[data-action]");
+  if (!button) return;
+  const row = button.closest(".manage-record");
+  const transactionId = row.dataset.transaction;
+  const itemId = row.dataset.item;
+  try {
+    if (button.dataset.action === "update") {
+      const quantity = Number(row.querySelector("input").value);
+      await request(`/api/purchases/${transactionId}/${itemId}`, { method: "PATCH", body: JSON.stringify({ quantity }) });
+      showToast("Quantity updated.");
+    } else {
+      if (!confirm("Delete this basket item?")) return;
+      await request(`/api/purchases/${transactionId}/${itemId}`, { method: "DELETE" });
+      showToast("Basket item removed.");
+    }
+    await refreshDashboard();
+    await loadManageRecords();
+  } catch (error) {
+    showToast(error.message, true);
+  }
+});
+document.querySelector("#add-form").addEventListener("submit", submitPurchase);
+document.querySelector("#query-button").addEventListener("click", runQuery);
+
+async function start() {
+  if (!state.token) {
+    showAuth();
+    return;
+  }
+  try {
+    state.user = await request("/auth/me");
+    showApp();
+    await refreshDashboard();
+  } catch {
+    state.token = null;
+    localStorage.removeItem("basketly_token");
+    showAuth();
+    setAuthMessage("Your session could not be restored. Sign in again to continue.");
+  }
+}
+
+start();

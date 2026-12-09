@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f6f7f4">
+    <title>Basketly — Basket intelligence</title>
+    <link rel="stylesheet" href="/static/app.css">
+  </head>
+  <body>
+    <div id="auth-screen" class="auth-screen">
+      <div class="auth-story">
+        <a class="brand brand-light" href="/">
+          <span class="brand-mark">b.</span>
+          <span>basketly<span class="brand-dot">.</span></span>
+        </a>
+        <div class="story-copy">
+          <p class="eyebrow">SUPERMARKET BASKET INTELLIGENCE</p>
+          <h1>Small details.<br><em>Better decisions.</em></h1>
+          <p>Make every basket count. Explore what shoppers buy, when they shop, and what belongs together.</p>
+          <div class="story-note">A clearer view of everyday shopping.</div>
+        </div>
+        <div class="story-decoration" aria-hidden="true">
+          <span class="decor decor-one">🥑</span><span class="decor decor-two">🥖</span>
+          <span class="decor decor-three">🍊</span><span class="decor decor-four">🥬</span>
+          <span class="decor decor-five">🍅</span>
+        </div>
+        <p class="story-foot">A thoughtful toolkit for curious retailers.</p>
+      </div>
+      <main class="auth-panel">
+        <div class="auth-card">
+          <div class="auth-mobile-brand brand"><span class="brand-mark">b.</span><span>basketly<span class="brand-dot">.</span></span></div>
+          <p class="eyebrow">WELCOME TO YOUR WORKSPACE</p>
+          <h2 id="auth-title">Good to see you.</h2>
+          <p class="auth-subtitle" id="auth-subtitle">Sign in to pick up where you left off.</p>
+          <div class="auth-switch" role="tablist" aria-label="Account access">
+            <button type="button" class="auth-tab is-active" data-auth="login" role="tab" aria-selected="true">Sign in</button>
+            <button type="button" class="auth-tab" data-auth="register" role="tab" aria-selected="false">Create account</button>
+          </div>
+          <form id="login-form" class="auth-form">
+            <label for="login-identifier">Username or email</label>
+            <input id="login-identifier" name="identifier" autocomplete="username" placeholder="you@example.com" required>
+            <label for="login-password">Password</label>
+            <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Your password" required>
+            <button class="button button-dark button-wide" type="submit">Sign in <span aria-hidden="true">↗</span></button>
+          </form>
+          <form id="register-form" class="auth-form is-hidden">
+            <label for="register-username">Username</label>
+            <input id="register-username" name="username" autocomplete="username" minlength="3" maxlength="64" placeholder="e.g. alex_basket" required>
+            <label for="register-email">Email address</label>
+            <input id="register-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+            <label for="register-password">Password <span class="label-hint">12 characters minimum</span></label>
+            <input id="register-password" name="password" type="password" autocomplete="new-password" minlength="12" maxlength="128" placeholder="Create a password" required>
+            <button class="button button-dark button-wide" type="submit">Create account <span aria-hidden="true">↗</span></button>
+          </form>
+          <p id="auth-message" class="form-message" role="status"></p>
+          <p class="auth-privacy">Your workspace is protected. Account credentials are never shared.</p>
+        </div>
+      </main>
+    </div>
+
+    <div id="app-screen" class="app-shell is-hidden">
+      <aside class="sidebar">
+        <a class="brand" href="#" data-view-link="overview">
+          <span class="brand-mark">b.</span>
+          <span>basketly<span class="brand-dot">.</span></span>
+        </a>
+        <div class="workspace-label">WORKSPACE</div>
+        <nav class="side-nav" aria-label="Main navigation">
+          <button class="nav-link is-active" data-view="overview"><span class="nav-icon">⌂</span> Overview</button>
+          <button class="nav-link" data-view="explore"><span class="nav-icon">⌕</span> Explore data</button>
+          <button class="nav-link" data-view="relationships"><span class="nav-icon">⌘</span> Item relationships</button>
+          <button class="nav-link" data-view="manage"><span class="nav-icon">＋</span> Manage baskets</button>
+        </nav>
+        <div class="sidebar-bottom">
+          <div class="sidebar-help"><strong>Make it meaningful</strong><span>Basket patterns are a starting point, not the whole story.</span></div>
+          <button id="signout-button" class="nav-link signout"><span class="nav-icon">↪</span> Sign out</button>
+          <div class="sidebar-user"><span id="user-avatar" class="avatar">B</span><span><strong id="user-name">Your account</strong><small>Basket analyst</small></span><span class="user-menu">···</span></div>
+        </div>
+      </aside>
+
+      <main class="main-area">
+        <header class="topbar">
+          <div class="breadcrumb"><span>Workspace</span><span class="crumb-slash">/</span><strong id="page-crumb">Overview</strong></div>
+          <div class="topbar-actions"><span class="live-status"><i></i> Live data</span><button id="refresh-button" class="button button-dark button-small"><span>↻</span> Refresh dataset</button></div>
+        </header>
+        <div id="page-content" class="page-content">
+          <section class="page-view" data-page="overview">
+            <div class="page-heading">
+              <div><p id="overview-greeting" class="eyebrow">YOUR DATA AT A GLANCE</p><h1>Your basket <em>overview</em></h1><p class="page-description">A fresh perspective on what’s happening across your baskets.</p></div>
+              <div class="heading-date"><span class="date-icon">▦</span><span><strong>Dataset period</strong><small id="dataset-period">2014 — 2015</small></span></div>
+            </div>
+            <div id="empty-state" class="empty-state is-hidden">
+              <span class="empty-illustration">🧺</span><div><h2>Your workspace is ready</h2><p>Load the supplied supermarket dataset to start exploring basket behaviour.</p></div>
+              <button class="button button-dark" data-import>Load sample dataset <span>↗</span></button>
+            </div>
+            <div id="dashboard-data">
+              <div class="metric-grid">
+                <article class="metric-card metric-primary"><div class="metric-top"><span>Item occurrences</span><span class="metric-glyph">↗</span></div><strong id="metric-records">—</strong><div class="metric-foot"><span class="metric-dot"></span> Across all loaded baskets</div></article>
+                <article class="metric-card"><div class="metric-top"><span>Unique members</span><span class="metric-glyph">♙</span></div><strong id="metric-members">—</strong><div class="metric-foot">Shopping profiles in dataset</div></article>
+                <article class="metric-card"><div class="metric-top"><span>Distinct items</span><span class="metric-glyph">◇</span></div><strong id="metric-items">—</strong><div class="metric-foot">Products in your catalogue</div></article>
+                <article class="metric-card"><div class="metric-top"><span>Total baskets</span><span class="metric-glyph">▤</span></div><strong id="metric-baskets">—</strong><div class="metric-foot">Member and date combinations</div></article>
+              </div>
+              <div class="content-grid overview-grid">
+                <article class="panel chart-panel"><div class="panel-heading"><div><p class="eyebrow">MOST LOVED</p><h2>Popular items</h2></div><button class="text-link" data-view-link="explore">Explore all <span>↗</span></button></div><div id="top-items-chart" class="bar-chart"></div><div class="chart-foot"><span class="legend-dot"></span> Purchase occurrences</div></article>
+                <article class="panel activity-panel"><div class="panel-heading"><div><p class="eyebrow">SHOPPING RHYTHM</p><h2>Monthly baskets</h2></div><span class="panel-badge">By month</span></div><div id="monthly-chart" class="line-chart"></div><div class="chart-foot"><span class="legend-dot legend-orange"></span> Baskets created</div></article>
+              </div>
+              <div class="content-grid lower-grid">
+                <article class="panel"><div class="panel-heading"><div><p class="eyebrow">BASKET COMPOSITION</p><h2>Size distribution</h2></div><button class="icon-button" aria-label="Basket size chart">···</button></div><div id="basket-size-chart" class="size-chart"></div></article>
+                <article class="panel members-panel"><div class="panel-heading"><div><p class="eyebrow">REGULARS</p><h2>Most active members</h2></div><span class="panel-badge">Top 5</span></div><div id="active-members" class="member-list"></div></article>
+                <article class="insight-card"><p class="eyebrow">A LITTLE INSIGHT</p><h2 id="insight-title">Patterns tell a story.</h2><p id="insight-copy">Explore the products that frequently find their way into the same basket.</p><button class="button button-light" data-view-link="relationships">Find connections <span>↗</span></button><span class="insight-art" aria-hidden="true">⌁</span></article>
+              </div>
+              <p class="data-note">Basket groups are based on member and purchase date. The source data does not include prices or receipt IDs.</p>
+            </div>
+          </section>
+
+          <section class="page-view is-hidden" data-page="explore">
+            <div class="page-heading compact-heading"><div><p class="eyebrow">GET CLOSER TO THE DETAIL</p><h1>Explore <em>your data</em></h1><p class="page-description">Filter basket lines, find a detail, and take your results with you.</p></div></div>
+            <article class="panel filter-panel">
+              <div class="panel-heading"><div><p class="eyebrow">NARROW YOUR VIEW</p><h2>Filter basket records</h2></div><button id="clear-filters" class="text-link">Clear filters <span>×</span></button></div>
+              <form id="filter-form" class="filter-grid">
+                <label>Member number<input name="member_number" type="number" min="1" placeholder="All members"></label>
+                <label>Item contains<input name="item_name" type="search" placeholder="e.g. whole milk"></label>
+                <label>From date<input name="start_date" type="date"></label>
+                <label>To date<input name="end_date" type="date"></label>
+                <label>Min. basket size<input name="min_basket_size" type="number" min="1" placeholder="Any size"></label>
+                <button class="button button-dark filter-submit" type="submit">Apply filters <span>→</span></button>
+              </form>
+            </article>
+            <article class="panel table-panel">
+              <div class="panel-heading"><div><p class="eyebrow">MATCHING RECORDS</p><h2>Basket lines <span id="record-count" class="count-pill">0</span></h2></div><button id="export-button" class="button button-outline button-small" disabled>↓ Export CSV</button></div>
+              <div class="table-wrap"><table><thead><tr><th>Member</th><th>Purchase date</th><th>Item</th><th>Quantity</th><th>Basket</th></tr></thead><tbody id="records-body"></tbody></table></div>
+              <div id="records-empty" class="table-empty">Apply a filter or browse the latest basket records.</div>
+              <div id="records-pagination" class="pagination is-hidden">
+                <span id="pagination-label"></span>
+                <div><button id="previous-page" class="button button-outline button-small" type="button">← Previous</button><button id="next-page" class="button button-outline button-small" type="button">Next →</button></div>
+              </div>
+            </article>
+            <details class="sql-disclosure"><summary>Explore a curated read-only query <span>＋</span></summary><div class="sql-content"><label for="query-select">Choose a query</label><select id="query-select"><option value="popular-items">Most popular items</option><option value="monthly-baskets">Baskets by month</option><option value="active-members">Most active members</option></select><button id="query-button" class="button button-dark button-small">Run query</button><pre id="query-output"></pre></div></details>
+          </section>
+
+          <section class="page-view is-hidden" data-page="relationships">
+            <div class="page-heading compact-heading"><div><p class="eyebrow">THE POWER OF PAIRING</p><h1>Item <em>relationships</em></h1><p class="page-description">See what tends to travel together. Shared baskets, not assumptions.</p></div><div class="relationship-stamp">Co-occurrence<br>insights</div></div>
+            <div class="relationship-layout">
+              <article class="panel pair-panel"><div class="panel-heading"><div><p class="eyebrow">OFTEN FOUND TOGETHER</p><h2>Top item pairings</h2></div><span class="panel-badge">By shared baskets</span></div><div id="pair-list" class="pair-list"></div><p class="data-note">Pair counts reflect how often items appeared in the same basket; they do not imply causation.</p></article>
+              <article class="recommendation-card"><p class="eyebrow">A GOOD MATCH</p><h2>What goes with it?</h2><p>Pick a product to see what else shoppers chose in those baskets.</p><label for="recommend-item">Choose an item</label><select id="recommend-item"></select><div id="recommendations" class="recommendation-list"></div></article>
+            </div>
+          </section>
+
+          <section class="page-view is-hidden" data-page="manage">
+            <div class="page-heading compact-heading"><div><p class="eyebrow">KEEP THE DETAILS RIGHT</p><h1>Manage <em>baskets</em></h1><p class="page-description">Add a basket item, or make a careful correction to an existing one.</p></div></div>
+            <div class="manage-grid">
+              <article class="panel manage-form-panel"><div class="panel-heading"><div><p class="eyebrow">NEW LINE ITEM</p><h2>Add to a basket</h2></div><span class="form-mark">＋</span></div><form id="add-form" class="stacked-form"><label>Member number<input name="member_number" type="number" min="1" required placeholder="e.g. 1001"></label><label>Purchase date<input name="purchase_date" type="date" required></label><label>Item description<input name="item_name" maxlength="200" required placeholder="e.g. sourdough bread"></label><label>Quantity<input name="quantity" type="number" min="1" value="1" required></label><button class="button button-dark" type="submit">Add basket item <span>↗</span></button></form></article>
+              <article class="panel manage-list-panel"><div class="panel-heading"><div><p class="eyebrow">RECENT ACTIVITY</p><h2>Update or remove</h2></div></div><div class="manage-filters"><input id="manage-member" type="number" min="1" placeholder="Member number"><input id="manage-item" type="search" placeholder="Search item"><button id="manage-search" class="button button-outline button-small">Search</button></div><div id="manage-records" class="manage-records"></div></article>
+            </div>
+            <p class="data-note">Changes are shared across this coursework workspace and reflected in the analytics.</p>
+          </section>
+        </div>
+      </main>
+      <div id="toast" class="toast" role="status"></div>
+    </div>
+    <script src="/static/app.js" defer></script>
+  </body>
+</html>

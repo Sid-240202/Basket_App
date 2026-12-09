@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1800" height="1040" viewBox="0 0 1800 1040" role="img" aria-labelledby="title description">
+  <title id="title">Basketly application architecture and Supabase schema</title>
+  <desc id="description">Custom browser dashboard connects to an authenticated FastAPI service, which persists basket analytics data in Supabase PostgreSQL.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M1 1L11 6L1 11Z" fill="#71907f"/>
+    </marker>
+    <filter id="shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#283d32" flood-opacity=".07"/>
+    </filter>
+  </defs>
+  <rect width="1800" height="1040" rx="28" fill="#f6f7f4"/>
+  <text x="72" y="82" fill="#273a31" font-family="Avenir Next, Arial, sans-serif" font-size="38" font-weight="800" letter-spacing="-1">BASKETLY / APPLICATION ARCHITECTURE</text>
+  <text x="74" y="122" fill="#77867e" font-family="Avenir Next, Arial, sans-serif" font-size="18">A custom browser experience with an authenticated API and hosted PostgreSQL persistence</text>
+
+  <g filter="url(#shadow)">
+    <rect x="72" y="174" width="490" height="258" rx="20" fill="#fff" stroke="#e5ebe5" stroke-width="2"/>
+    <rect x="655" y="174" width="490" height="258" rx="20" fill="#fff" stroke="#e5ebe5" stroke-width="2"/>
+    <rect x="1238" y="174" width="490" height="258" rx="20" fill="#355b4e" stroke="#355b4e" stroke-width="2"/>
+  </g>
+  <path d="M574 302H635" stroke="#71907f" stroke-width="4" marker-end="url(#arrow)"/>
+  <path d="M1157 302H1218" stroke="#71907f" stroke-width="4" marker-end="url(#arrow)"/>
+
+  <circle cx="115" cy="221" r="20" fill="#eaf1ec"/>
+  <text x="115" y="228" text-anchor="middle" fill="#355b4e" font-family="Arial, sans-serif" font-size="20" font-weight="700">01</text>
+  <text x="151" y="229" fill="#273a31" font-family="Avenir Next, Arial, sans-serif" font-size="25" font-weight="800">Browser dashboard</text>
+  <text x="110" y="278" fill="#77867e" font-family="Avenir Next, Arial, sans-serif" font-size="17">HTML · CSS · JavaScript</text>
+  <text x="110" y="315" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="17">Overview charts and item insights</text>
+  <text x="110" y="348" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="17">Filters, CSV export and basket CRUD</text>
+  <text x="110" y="381" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="17">Bearer token for protected requests</text>
+
+  <circle cx="698" cy="221" r="20" fill="#eaf1ec"/>
+  <text x="698" y="228" text-anchor="middle" fill="#355b4e" font-family="Arial, sans-serif" font-size="20" font-weight="700">02</text>
+  <text x="734" y="229" fill="#273a31" font-family="Avenir Next, Arial, sans-serif" font-size="25" font-weight="800">FastAPI application</text>
+  <text x="693" y="278" fill="#77867e" font-family="Avenir Next, Arial, sans-serif" font-size="17">Authentication · validation · REST API</text>
+  <text x="693" y="315" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="17">CSV loading and data cleaning pipeline</text>
+  <text x="693" y="348" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="17">SQLAlchemy repositories and analytics</text>
+  <text x="693" y="381" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="17">Alembic schema migrations</text>
+
+  <circle cx="1281" cy="221" r="20" fill="#dce8df"/>
+  <text x="1281" y="228" text-anchor="middle" fill="#355b4e" font-family="Arial, sans-serif" font-size="20" font-weight="700">03</text>
+  <text x="1317" y="229" fill="#fff" font-family="Avenir Next, Arial, sans-serif" font-size="25" font-weight="800">Supabase PostgreSQL</text>
+  <text x="1276" y="278" fill="#d5e1d9" font-family="Avenir Next, Arial, sans-serif" font-size="17">Managed relational database</text>
+  <text x="1276" y="315" fill="#f0f5f1" font-family="Avenir Next, Arial, sans-serif" font-size="17">Transactional writes and foreign keys</text>
+  <text x="1276" y="348" fill="#f0f5f1" font-family="Avenir Next, Arial, sans-serif" font-size="17">PostgreSQL connection via psycopg</text>
+  <text x="1276" y="381" fill="#f0f5f1" font-family="Avenir Next, Arial, sans-serif" font-size="17">Hosted schema managed with Alembic</text>
+
+  <text x="72" y="510" fill="#273a31" font-family="Avenir Next, Arial, sans-serif" font-size="27" font-weight="800">RELATIONAL DATA MODEL</text>
+  <text x="72" y="544" fill="#77867e" font-family="Avenir Next, Arial, sans-serif" font-size="16">Primary and foreign keys keep basket records connected and consistent</text>
+
+  <g filter="url(#shadow)">
+    <rect x="72" y="602" width="310" height="236" rx="16" fill="#fff" stroke="#e5ebe5" stroke-width="2"/>
+    <rect x="445" y="602" width="310" height="236" rx="16" fill="#fff" stroke="#e5ebe5" stroke-width="2"/>
+    <rect x="818" y="602" width="310" height="236" rx="16" fill="#fff" stroke="#e5ebe5" stroke-width="2"/>
+    <rect x="1191" y="602" width="260" height="236" rx="16" fill="#fff" stroke="#e5ebe5" stroke-width="2"/>
+    <rect x="1514" y="602" width="214" height="236" rx="16" fill="#fff" stroke="#e5ebe5" stroke-width="2"/>
+  </g>
+  <path d="M389 720H435" stroke="#71907f" stroke-width="3" marker-end="url(#arrow)"/>
+  <path d="M762 720H808" stroke="#71907f" stroke-width="3" marker-end="url(#arrow)"/>
+  <path d="M1135 720H1181" stroke="#71907f" stroke-width="3" marker-end="url(#arrow)"/>
+  <path d="M1505 720H1465" stroke="#71907f" stroke-width="3" marker-end="url(#arrow)"/>
+
+  <text x="96" y="648" fill="#355b4e" font-family="Avenir Next, Arial, sans-serif" font-size="21" font-weight="800">users</text>
+  <text x="96" y="689" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="15">PK  id</text>
+  <text x="96" y="719" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="15">username · email (unique)</text>
+  <text x="96" y="749" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="15">password hash · active flag</text>
+  <rect x="96" y="782" width="102" height="27" rx="13" fill="#f8eee8"/>
+  <text x="147" y="800" text-anchor="middle" fill="#9a6446" font-family="Arial, sans-serif" font-size="12" font-weight="700">AUTH</text>
+
+  <text x="469" y="648" fill="#355b4e" font-family="Avenir Next, Arial, sans-serif" font-size="21" font-weight="800">members</text>
+  <text x="469" y="689" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="15">PK  member_number</text>
+  <text x="469" y="719" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="15">One row per member</text>
+  <rect x="469" y="782" width="115" height="27" rx="13" fill="#eaf1ec"/>
+  <text x="526" y="800" text-anchor="middle" fill="#456754" font-family="Arial, sans-serif" font-size="12" font-weight="700">1 → MANY</text>
+
+  <text x="842" y="648" fill="#355b4e" font-family="Avenir Next, Arial, sans-serif" font-size="21" font-weight="800">transactions</text>
+  <text x="842" y="689" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="15">PK  transaction_id</text>
+  <text x="842" y="719" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="15">FK  member_number</text>
+  <text x="842" y="749" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="15">purchase_date · unique member/date</text>
+
+  <text x="1215" y="648" fill="#355b4e" font-family="Avenir Next, Arial, sans-serif" font-size="21" font-weight="800">basket_items</text>
+  <text x="1215" y="689" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="15">PK/FK transaction_id</text>
+  <text x="1215" y="719" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="15">PK/FK item_id</text>
+  <text x="1215" y="749" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="15">quantity &gt; 0</text>
+
+  <text x="1538" y="648" fill="#355b4e" font-family="Avenir Next, Arial, sans-serif" font-size="21" font-weight="800">items</text>
+  <text x="1538" y="689" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="15">PK  item_id</text>
+  <text x="1538" y="719" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="15">unique item_name</text>
+  <text x="1538" y="749" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="15">normalised labels</text>
+
+  <rect x="72" y="900" width="1656" height="76" rx="14" fill="#e9f0eb"/>
+  <circle cx="108" cy="938" r="17" fill="#d4e2d8"/>
+  <text x="108" y="945" text-anchor="middle" fill="#355b4e" font-family="Arial, sans-serif" font-size="17" font-weight="700">i</text>
+  <text x="140" y="934" fill="#355b4e" font-family="Avenir Next, Arial, sans-serif" font-size="16" font-weight="700">Basket identity is member number + calendar date.</text>
+  <text x="140" y="958" fill="#66776c" font-family="Avenir Next, Arial, sans-serif" font-size="14">Without receipt IDs or times, separate same-day visits cannot be recovered from the source file.</text>
+</svg>
