@@ -220,6 +220,7 @@ async function loadAccounts() {
         <td>${account.role === "admin" ? "Administrator" : "Analyst"}</td>
         <td>${account.is_active ? "Active" : "Blocked"}</td><td class="account-actions">
         ${account.role === "user" ? `
+          ${account.is_active ? `<button class="button button-outline button-small" data-account-id="${account.id}" data-account-action="grant_admin" type="button">Grant admin</button>` : ""}
           <button class="button button-outline button-small" data-account-id="${account.id}" data-account-action="${account.is_active ? "block" : "unblock"}" type="button">${account.is_active ? "Block" : "Unblock"}</button>
           ${account.is_active ? `<button class="button button-outline button-small" data-account-id="${account.id}" data-account-action="revoke_sessions" type="button">Revoke sessions</button>` : ""}` : "—"}
         </td></tr>`).join("")}</tbody></table>` : '<p class="table-empty">No accounts found.</p>';

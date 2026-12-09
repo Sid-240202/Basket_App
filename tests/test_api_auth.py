@@ -270,6 +270,7 @@ class AuthenticationApiTests(unittest.TestCase):
             ("GET", "/auth/admin/overview", None),
             ("GET", "/auth/admin/audit", None),
             ("POST", f"/auth/admin/users/{account_id}/actions", {"action": "unblock", "reason": "test reason"}),
+            ("POST", f"/auth/admin/users/{account_id}/actions", {"action": "grant_admin", "reason": "test reason"}),
         ):
             with self.subTest(method=method, path=path):
                 self.assertEqual(self.client.request(method, path, headers=headers, json=body).status_code, 403)
@@ -333,6 +334,35 @@ class AuthenticationApiTests(unittest.TestCase):
         self.assertEqual(self.client.get("/auth/admin/overview", headers=admin).json(), {
             "active_analysts": 1, "blocked_analysts": 0, "moderation_actions_last_7_days": 3,
         })
+
+    def test_admin_can_grant_admin_to_active_analyst_and_audit(self) -> None:
+        admin_id, admin = self._account("promoting_admin", admin=True)
+        target_id, target_token = self._account("promoted_user")
+        path = f"/auth/admin/users/{target_id}/actions"
+
+        blocked_id, _ = self._account("blocked_user")
+        with self.engine.begin() as conn:
+            conn.execute(text("UPDATE users SET is_active = false WHERE id = :id"), {"id": blocked_id})
+        blocked_path = f"/auth/admin/users/{blocked_id}/actions"
+        blocked = self.client.post(blocked_path, headers=admin, json={
+            "action": "grant_admin", "reason": "role change approved",
+        })
+        self.assertEqual(blocked.status_code, 409)
+
+        promoted = self.client.post(path, headers=admin, json={
+            "action": "grant_admin", "reason": "role change approved",
+        })
+        self.assertEqual(promoted.status_code, 200, promoted.text)
+        self.assertEqual(promoted.json()["role"], "admin")
+        self.assertEqual(self.client.get("/auth/me", headers=target_token).status_code, 401)
+
+        events = self.client.get("/auth/admin/audit", headers=admin, params={
+            "target_id": target_id, "action": "admin_granted",
+        }).json()
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["actor_id"], admin_id)
+        self.assertEqual(events[0]["reason"], "role change approved")
+        self.assertEqual(self.client.get("/auth/admin/users", headers=self._login("promoted_user")).status_code, 200)
 
 
 AuthenticationApiTests = unittest.skipUnless(

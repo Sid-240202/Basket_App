@@ -497,9 +497,11 @@ def build_report() -> int:
                     "new hash (Figure A11). Password changes, blocking and explicit session revocation "
                     "invalidate earlier tokens through a stored session version (OWASP, n.d.-c). The Admin "
                     "accounts page supports account search, blocking, unblocking and activity review "
-                    "(Figure A10). Moderation requires a reason and records the actor, target and time "
-                    "in the same transaction (OWASP, n.d.-b). Only a trusted database operator can grant "
-                    "the administrator role. The moderation interface only targets analysts.",
+                    "(Figure A10). Blocking, session revocation and role grants require a reason and record "
+                    "the actor, target and time in the audit history (OWASP, n.d.-b). Existing "
+                    "administrators can grant administrator access to active analysts; blocked accounts "
+                    "must first be unblocked. A role grant invalidates the target's current sessions, so "
+                    "the new administrator must sign in again. Administrator accounts cannot be targeted.",
                 ),
                 (
                     "7.5 Admin overview and user guidance",
@@ -511,9 +513,9 @@ def build_report() -> int:
                 ),
                 (
                     "7.6 Demo accounts",
-                    "The demonstration environment has an administrator account and an analyst account "
-                    "for showing role-based access. Login credentials are intentionally excluded from "
-                    "this report and the public repository.",
+                    "The demonstration environment includes two accounts: admin (administrator) and user "
+                    "(analyst), showing role-based access. Their login credentials are intentionally "
+                    "excluded from this report and the public repository.",
                 ),
             ]
             for subheading, detail in validation_sections:

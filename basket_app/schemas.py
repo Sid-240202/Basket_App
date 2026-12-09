@@ -40,7 +40,7 @@ class PasswordChange(BaseModel):
 
 
 class AccountAction(BaseModel):
-    action: Literal["block", "unblock", "revoke_sessions"]
+    action: Literal["block", "unblock", "revoke_sessions", "grant_admin"]
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=240)]
 
 

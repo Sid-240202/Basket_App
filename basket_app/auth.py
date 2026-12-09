@@ -175,10 +175,16 @@ def moderate_account(
         raise HTTPException(status_code=404, detail="Account not found.")
     if target.role != "user":
         raise HTTPException(status_code=403, detail="Only analyst accounts can be moderated here.")
-    if payload.action != "revoke_sessions":
+    audit_action = payload.action
+    if payload.action == "grant_admin":
+        if not target.is_active:
+            raise HTTPException(status_code=409, detail="Only active analysts can be granted administrator access.")
+        target.role = "admin"
+        audit_action = "admin_granted"
+    elif payload.action != "revoke_sessions":
         next_status = payload.action == "unblock"
         if next_status == target.is_active:
             raise HTTPException(status_code=409, detail="Account already has that status.")
         target.is_active = next_status
-    users.record_account_change(target, payload.action, payload.reason, admin.id)
+    users.record_account_change(target, audit_action, payload.reason, admin.id)
     return target

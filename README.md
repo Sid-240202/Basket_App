@@ -38,8 +38,9 @@ own account table and tokens.
 
 ### Accounts and workspace access
 
-After `alembic upgrade head`, an operator with access to the backend database
-can promote a registered account from the project directory.
+For initial administrator setup after `alembic upgrade head`, an operator with
+access to the backend database can promote a registered account from the project
+directory.
 
 ```bash
 python -m basket_app.admin_setup YOUR_USERNAME
@@ -55,14 +56,16 @@ adding policies for browser clients. Use the FastAPI routes from the dashboard.
 | Overview, item ranking, filtered records, co-purchases, CSV export | Yes | Yes |
 | Personal profile, password change and User guide | Yes | Yes |
 | Dataset import and basket edits | | Yes |
-| Account search, block or unblock, session revocation, audit history | | Yes |
+| Account search, block or unblock, grant admin access, session revocation, audit history | | Yes |
 
 Administrators can load the supplied CSV with **Load sample dataset** or
 **Refresh dataset**. Re-import replaces the shared basket data. In **Admin
 accounts**, record a reason when moderating an analyst. Blocking and revoking
 sessions invalidate existing tokens. Unblocking lets the analyst sign in again
 with their current password. Administrator accounts are protected from these
-in-app actions, and promotion is restricted to the operator command.
+in-app blocking actions. Existing administrators can grant administrator access
+to active analysts from **Admin accounts**; promotion requires a reason, is
+recorded in the audit history, and invalidates the target's existing sessions.
 The account overview shows active and blocked analysts and moderation activity
 over the last seven days. Filter the audit log by account ID and action.
 
