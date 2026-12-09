@@ -509,6 +509,12 @@ def build_report() -> int:
                     "can filter the audit log by account and action (Figure A10). The guide now explains "
                     "role permissions and account privacy (Figure A12).",
                 ),
+                (
+                    "7.6 Demo accounts",
+                    "The demonstration environment has an administrator account and an analyst account "
+                    "for showing role-based access. Login credentials are intentionally excluded from "
+                    "this report and the public repository.",
+                ),
             ]
             for subheading, detail in validation_sections:
                 document.add_heading(subheading, level=2)
