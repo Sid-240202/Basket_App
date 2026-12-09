@@ -22,7 +22,7 @@ from validate_recommendations import FOLDS, SEED, evaluate
 PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_CSV = PROJECT_ROOT / "data" / "Supermarket_dataset_PAI.csv"
 OUTPUT_PATH = PROJECT_ROOT / "PAI_Basket_Analytics_Report.docx"
-GITHUB_REPOSITORY_URL = "https://github.com/Sid-240202/PAI_Individual_assesment"
+GITHUB_REPOSITORY_URL = "https://github.com/Sid-240202/Basket_App"
 BLUE = RGBColor(31, 78, 121)
 MAX_MAIN_WORDS = 2800
 MAX_IMAGE_HEIGHT = Inches(4.0)
