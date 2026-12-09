@@ -31,12 +31,15 @@ PAIR_QUERY = (
     "SELECT LEAST(i1.item_name, i2.item_name) AS item_a,\n"
     "       GREATEST(i1.item_name, i2.item_name) AS item_b,\n"
     "       COUNT(DISTINCT b1.transaction_id) AS baskets_together\n"
-    "FROM basket_items b1 JOIN basket_items b2\n"
-    "  ON b1.transaction_id = b2.transaction_id AND b1.item_id < b2.item_id\n"
-    "JOIN items i1 ON i1.item_id = b1.item_id\n"
-    "JOIN items i2 ON i2.item_id = b2.item_id\n"
+    "FROM basket_items AS b1\n"
+    "JOIN basket_items AS b2\n"
+    "    ON b1.transaction_id = b2.transaction_id\n"
+    "   AND b1.item_id < b2.item_id\n"
+    "JOIN items AS i1 ON i1.item_id = b1.item_id\n"
+    "JOIN items AS i2 ON i2.item_id = b2.item_id\n"
     "GROUP BY i1.item_id, i2.item_id\n"
-    "ORDER BY baskets_together DESC, item_a, item_b LIMIT 1;"
+    "ORDER BY baskets_together DESC, item_a, item_b\n"
+    "LIMIT 1;"
 )
 
 
@@ -132,6 +135,13 @@ def build_report() -> int:
     most_popular_name, most_popular_count = sorted(
         popular_counts.items(), key=lambda pair: (-pair[1], pair[0])
     )[0]
+    least_popular_count = min(popular_counts.values())
+    least_popular_names = sorted(name for name, count in popular_counts.items() if count == least_popular_count)
+    least_popular_label = (
+        " and ".join(least_popular_names)
+        if len(least_popular_names) <= 2
+        else ", ".join(least_popular_names[:-1]) + f", and {least_popular_names[-1]}"
+    )
     busiest_day, busiest_day_baskets = sorted(
         daily_baskets.items(), key=lambda pair: (-pair[1], pair[0])
     )[0]
@@ -247,22 +257,23 @@ def build_report() -> int:
         (
             "1. Project Overview",
             (
-                "Basketly is the implementation of the Supermarket Basket Data Management and AI-Ready "
-                "Analytics System. It turns a spreadsheet of member numbers, dates and item names into a dashboard "
-                "that supermarket staff can use to explore purchasing behaviour. A category manager can "
-                "look up a product, see how often it appears and check which other products appear in the "
-                "same baskets. An analyst can export the relevant records for a stock or merchandising review. "
-                "The data comes from 2014 and 2015, so the findings describe that period."
+                "Basketly implements the Supermarket Basket Data Management and AI-Ready Analytics System "
+                "for staff who need to investigate purchasing behaviour. It brings member numbers, purchase "
+                "dates and product names into a dashboard where a category manager can see how often a product "
+                "was bought and which other products appeared in the same baskets. Analysts can then export "
+                "the underlying records for a stock or merchandising review. Because the records cover 2014 "
+                "and 2015, the dashboard describes purchasing during that period."
             ),
         ),
         (
             "2. Requirement Analysis",
             (
-                "Staff need to load purchase data, check it, search and filter records, see trends and export "
-                "the evidence behind their decisions. The coursework also requires a database, controlled "
-                "record changes and an algorithm to identify related products (University of Warwick, n.d.-c). "
-                "Analysts can explore and export the shared data. Administrators can correct records and manage "
-                "permissions. Pagination keeps large result sets manageable in the browser."
+                "The workflow starts with importing and checking purchase records, then gives staff a way to "
+                "explore trends, narrow the results and export the evidence behind their decisions. The brief "
+                "also calls for database storage, controlled record changes and an algorithm to identify related "
+                "products (University of Warwick, n.d.-c). To protect the shared dataset, analysts can explore "
+                "and export it while administrators can also correct records and manage permissions. Returning "
+                "one page of results at a time keeps large searches manageable in the browser."
             ),
         ),
         (
@@ -376,6 +387,13 @@ def build_report() -> int:
                 "and how to interpret them (Figure A12)."
             ),
             (
+                f"The least frequently purchased items were {least_popular_label}, with "
+                f"{least_popular_count:,} recorded unit each. Staff can select Least purchased to see "
+                "this end of the ranking. With only one recorded purchase per item, "
+                "any pair involving one of these products rests on at most one basket. That gives the "
+                "recommendation graph little evidence that such a pairing will recur."
+            ),
+            (
                 f"{pair_left.capitalize()} and {pair_right} were the most frequently recorded pair, appearing "
                 f"together in {pair_baskets:,} baskets (Figure A4). {pair_left.capitalize()} appeared in "
                 f"{pair_share_given_right:.1%} of baskets containing {pair_right}, close to the "
@@ -430,12 +448,15 @@ def build_report() -> int:
             example = "SQL example. Most frequently co-purchased products"
             document.add_heading(example, level=2)
             main_text.append(example)
-            query = add_paragraph(document, PAIR_QUERY, main_text)
-            query.paragraph_format.keep_together = True
-            query.paragraph_format.keep_with_next = True
-            for run in query.runs:
-                run.font.name = "Courier New"
-                run.font.size = Pt(9)
+            for sql_line in PAIR_QUERY.splitlines():
+                query_line = add_paragraph(document, sql_line, main_text)
+                layout = query_line.paragraph_format
+                layout.left_indent = Mm(4)
+                layout.space_after = Pt(1)
+                layout.line_spacing = Pt(11)
+                layout.keep_with_next = True
+                query_line.runs[0].font.name = "Courier New"
+                query_line.runs[0].font.size = Pt(9)
             add_table(
                 document, ["item_a", "item_b", "baskets_together"],
                 [[pair_left, pair_right, str(pair_baskets)]], main_text,
@@ -486,10 +507,12 @@ def build_report() -> int:
     closing_sections = [
         (
             "8. External Tools, Libraries, and AI Use",
-            "FastAPI runs the Python web service, and Supabase hosts the database. This split lets the "
-            "project keep purchase checks and recommendation rules in Python while using the same "
-            "kind of database for testing and operation. It does require managing both the web service "
-            "and its database connection. Appendix C lists the libraries and explains their roles.",
+            "FastAPI serves the dashboard and runs the Python code that checks purchase records and builds "
+            "recommendations. SQLAlchemy manages database access, and Alembic applies the schema revisions "
+            "documented in the README, including revision 0004 for team tasks. Supabase hosts PostgreSQL, "
+            "so the project can test its queries and migrations against the same database system in an "
+            "isolated environment. The trade-off is that the web service and its database connection "
+            "must both be configured. Appendix C explains the supporting libraries in more detail.",
         ),
         (
             "8.1 AI-use disclosure",

@@ -165,18 +165,20 @@ Five fresh suite runs each passed 38 tests, including 12 local tests and 26
 integration tests against isolated PostgreSQL 17.11. Collaboration tests
 cover invitation, role changes and removal, assignment filters, comments,
 mentions, administrator review and isolation between lists.
-The 10-fold evaluation groups baskets
-by member and rebuilds the graph and popularity baseline for each training
-split. Mean Hit@5 was **35.80% for the graph** and **37.52% for the baseline**.
+The 10-fold evaluation groups baskets by member and rebuilds the graph and
+popularity baseline for each training split. The baseline led in all ten folds.
+Mean Hit@5 was **35.80% for the graph** and **37.52% for the baseline**.
 The evaluation script writes `data/recommendation_cross_validation.csv`.
 The five-fold run writes `data/recommendation_cross_validation_5_fold.csv`.
 
 ## Report and deliverables
 
-- [PAI_Basket_Analytics_Report.docx](PAI_Basket_Analytics_Report.docx) contains the project report. Its appendices
-  contain labelled figures, test and security evidence, and fold-by-fold results.
+- [PAI_Basket_Analytics_Report.docx](PAI_Basket_Analytics_Report.docx) contains the
+  project report. Section 4 shows the co-purchase SQL query and its output, and
+  Section 6 explains the most and least frequently purchased items. The
+  appendices contain figures, test and security evidence, and fold-by-fold results.
 - `screenshots/` contains the original figure assets and captured test output.
-- `migrations/` contains the database schema and Alembic migration.
+- `migrations/` contains the PostgreSQL schema revisions through `0004_shared_tasks`.
 - `data/` contains the coursework CSV, the cleaned export and the evaluation results.
 
 Regenerate the cleaned export and Word report from the project directory.
