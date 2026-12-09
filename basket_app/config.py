@@ -38,3 +38,4 @@ if len(PAI_SECRET_KEY) < 32:
     )
 
 API_BASE_URL = os.getenv("PAI_API_URL", "http://127.0.0.1:8000")
+ALLOW_REGISTRATION = os.getenv("ALLOW_REGISTRATION", "true").strip().casefold() in {"1", "true", "yes", "on"}

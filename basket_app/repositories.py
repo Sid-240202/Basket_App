@@ -39,6 +39,16 @@ class UserRepository:
             .execution_options(populate_existing=True)
         )
 
+    def serialize_moderation(self) -> None:
+        # Serialise account changes so a demoted admin cannot act concurrently.
+        self.session.execute(select(func.pg_advisory_xact_lock(830271, 1)))
+
+    def record_login_failure(self, user_id: int) -> None:
+        self.session.add(AccountAuditEvent(
+            target_id=user_id, action="login_failed", reason="Sign-in rejected",
+        ))
+        self.session.commit()
+
     def accounts(self, search: str, limit: int, offset: int) -> list[User]:
         statement = select(User).order_by(User.id).limit(limit).offset(offset)
         if search := search.strip().casefold():
@@ -54,7 +64,7 @@ class UserRepository:
         ).one()
         recent = self.session.scalar(select(func.count()).select_from(AccountAuditEvent).where(
             AccountAuditEvent.created_at >= utc_now() - timedelta(days=7),
-            AccountAuditEvent.action.in_(("block", "unblock", "revoke_sessions")),
+            AccountAuditEvent.action.in_(("block", "unblock", "revoke_sessions", "admin_granted", "admin_revoked")),
         ))
         return {
             "active_analysts": active,
@@ -379,7 +389,7 @@ class BasketRepository:
         basket_item.quantity = quantity
         self.session.commit()
 
-    def delete_purchase(self, transaction_id: int, item_id: int) -> None:
+    def delete_purchase(self, transaction_id: int, item_id: int, *, actor_id: int | None = None) -> None:
         basket_item = self.session.get(BasketItem, (transaction_id, item_id))
         if basket_item is None:
             raise LookupError("The selected basket item was not found.")
@@ -393,4 +403,9 @@ class BasketRepository:
         )
         if not remaining and transaction is not None:
             self.session.delete(transaction)
+        if actor_id is not None:
+            self.session.add(AccountAuditEvent(
+                actor_id=actor_id, action="basket_item_deleted",
+                reason=f"Removed item {item_id} from basket {transaction_id}",
+            ))
         self.session.commit()

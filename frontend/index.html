@@ -70,6 +70,7 @@
           <button class="nav-link is-active" data-view="overview"><span class="nav-icon">⌂</span> Overview</button>
           <button class="nav-link" data-view="explore"><span class="nav-icon">⌕</span> Explore data</button>
           <button class="nav-link" data-view="relationships"><span class="nav-icon">⌘</span> Item relationships</button>
+          <button class="nav-link" data-view="private">My dataset</button>
           <button class="nav-link is-hidden" data-admin-only data-view="manage"><span class="nav-icon">＋</span> Manage baskets</button>
           <button class="nav-link is-hidden" data-admin-only data-view="admin">Admin accounts</button>
           <button class="nav-link" data-view="settings">Settings</button>
@@ -202,6 +203,7 @@
                 <tbody>
                   <tr><th scope="row">Explore and export basket analytics</th><td>Yes</td><td>Yes</td></tr>
                   <tr><th scope="row">View your profile and change your password</th><td>Yes</td><td>Yes</td></tr>
+                  <tr><th scope="row">Upload, review, export or remove your own CSV</th><td>Yes</td><td>Yes</td></tr>
                   <tr><th scope="row">Import data and edit baskets</th><td>No</td><td>Yes</td></tr>
                   <tr><th scope="row">Moderate accounts, grant admin access and review audit events</th><td>No</td><td>Yes</td></tr>
                 </tbody>
@@ -210,9 +212,41 @@
               <p>Your profile shows your username, email and role. Administrators can see account identities and security events to manage access. Passwords are stored as hashes and are never shown in the dashboard. Account identity is separate from member numbers in the basket dataset.</p>
               <div data-admin-only class="is-hidden">
                 <h2>Admin instructions</h2>
-                <p>Use Admin accounts to search users, block or unblock an analyst, grant administrator access to an active analyst, or revoke sessions. Record a brief reason for each action and review the audit history. Promotion invalidates existing sessions, so the promoted user must sign in again. Use Manage baskets for data changes and Refresh dataset to reload the supplied CSV.</p>
+                <p>Use Admin accounts to search users, block or unblock analysts, change another account’s role, or revoke analyst sessions. Record a reason and review the audit history. Role changes require the affected user to sign in again. Use Manage baskets to edit the shared data.</p>
               </div>
             </article>
+          </section>
+
+          <section class="page-view is-hidden" data-page="private">
+            <div class="page-heading"><h1>My dataset</h1></div>
+            <article class="panel account-panel">
+              <h2>Load a private CSV</h2>
+              <p>Use a UTF-8 CSV of up to 2 MiB with Member_number, Date (DD-MM-YYYY), and itemDescription columns. A valid upload replaces your previous upload.</p>
+              <form id="private-upload" class="audit-filters">
+                <label>CSV file<input id="private-file" type="file" accept=".csv,text/csv" required></label>
+                <button class="button button-dark" type="submit">Load dataset</button>
+              </form>
+              <p id="private-status" role="status"></p>
+            </article>
+            <div id="private-data" class="is-hidden">
+              <div class="account-overview private-summary" aria-label="Private dataset summary">
+                <article class="panel"><h2>Item occurrences</h2><strong id="private-occurrences"></strong></article>
+                <article class="panel"><h2>Baskets</h2><strong id="private-baskets"></strong></article>
+                <article class="panel"><h2>Members</h2><strong id="private-members"></strong></article>
+              </div>
+              <article class="panel account-panel">
+                <h2>Top items</h2><ol id="private-top-items"></ol>
+                <h2>Cleaned rows</h2><p id="private-cleaning"></p>
+                <div class="table-wrap"><table>
+                  <thead><tr><th scope="col">Member</th><th scope="col">Date</th><th scope="col">Item</th><th scope="col">Quantity</th></tr></thead>
+                  <tbody id="private-preview"></tbody>
+                </table></div>
+                <div class="account-actions private-actions">
+                  <button id="private-export" class="button button-outline" type="button">Export cleaned CSV</button>
+                  <button id="private-delete" class="button button-outline" type="button">Remove dataset</button>
+                </div>
+              </article>
+            </div>
           </section>
 
           <section class="page-view is-hidden" data-page="admin">
@@ -240,6 +274,8 @@
                   <option value="">All actions</option><option value="block">Blocked</option>
                   <option value="unblock">Unblocked</option><option value="revoke_sessions">Sessions revoked</option>
                   <option value="password_changed">Password changed</option><option value="admin_granted">Admin granted</option>
+                  <option value="admin_revoked">Admin revoked</option><option value="login_failed">Sign-in rejected</option>
+                  <option value="basket_item_deleted">Basket item removed</option>
                 </select></label>
                 <button class="button button-outline button-small" type="submit">Filter activity</button>
                 <button id="clear-audit-filters" class="button button-outline button-small" type="button">Clear</button>

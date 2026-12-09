@@ -40,7 +40,7 @@ class PasswordChange(BaseModel):
 
 
 class AccountAction(BaseModel):
-    action: Literal["block", "unblock", "revoke_sessions", "grant_admin"]
+    action: Literal["block", "unblock", "revoke_sessions", "grant_admin", "revoke_admin"]
     reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=240)]
 
 
@@ -48,13 +48,16 @@ class AccountAuditResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     actor_id: int | None
-    target_id: int
+    target_id: int | None
     action: str
     reason: str
     created_at: datetime
 
 
-AuditAction = Literal["block", "unblock", "revoke_sessions", "password_changed", "admin_granted"]
+AuditAction = Literal[
+    "block", "unblock", "revoke_sessions", "password_changed", "admin_granted",
+    "admin_revoked", "login_failed", "basket_item_deleted",
+]
 
 
 class AccountOverview(BaseModel):

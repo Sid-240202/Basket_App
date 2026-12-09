@@ -1,3 +1,4 @@
+import csv
 from datetime import date
 from typing import Annotated, Any
 
@@ -5,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from .auth import get_current_user, require_admin
+from .models import User
 from .config import DEFAULT_CSV
 from .database import get_db
 from .logging_service import ActivityLogger
@@ -42,7 +44,7 @@ def import_dataset(db: Session = Depends(get_db),) -> ImportResponse:
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="The source dataset is unavailable.",
         ) from exc
-    except ValueError as exc:
+    except (ValueError, csv.Error) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     activity_logger.record(
         "dataset_imported",
@@ -214,10 +216,11 @@ def update_purchase(
 def delete_purchase(
     transaction_id: int,
     item_id: int,
+    admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> None:
     try:
-        _repository(db).delete_purchase(transaction_id, item_id)
+        _repository(db).delete_purchase(transaction_id, item_id, actor_id=admin.id)
     except LookupError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     activity_logger.record(

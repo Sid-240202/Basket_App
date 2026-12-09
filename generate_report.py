@@ -297,7 +297,8 @@ def build_report() -> int:
         ["Table", "Purpose and key constraints"],
         [
             ["users", "Unique username and email, password hash, role, active status and session version."],
-            ["account_audit_events", "User IDs for actor and target, action, reason and timestamp."],
+            ["account_audit_events", "Optional actor and target accounts, action, reason and timestamp."],
+            ["private_datasets", "One cleaned CSV per account. The owner ID is the primary and foreign key, with records stored as JSONB."],
             ["members", "Primary key is member_number."],
             ["items", "Primary key is item_id; item_name is unique."],
             ["transactions", "Primary key is transaction_id; member_number is a foreign key; one row per member/date."],
@@ -313,12 +314,13 @@ def build_report() -> int:
         "quantity, and deleting the last item removes the empty basket. Alembic migration 0001 can "
         "create the schema or add the users table while preserving existing basket rows. Migration "
         "0002 preserves existing accounts, gives them analyst permissions and enables row-level "
-        "security on the project tables. FastAPI connects using the table owner, and the migration "
-        "adds no browser access policies (Supabase, n.d.-d). Reloading "
+        "security on the project tables. Migration 0003 adds the private dataset table with row-level "
+        "security and allows audit events without an account target. FastAPI uses the table owner "
+        "connection and enforces ownership in queries (Supabase, n.d.-d). Reloading "
         "the CSV replaces the shared basket data. Indexes cover member, transaction date and the item "
         "foreign key. The item-name filter uses contains matching, so the foreign-key index alone "
         "does not establish its performance. ISO date strings support ordered range comparisons, "
-        "but the database column leaves date validation to the application. Figure A13 shows the six "
+        "but the database column leaves date validation to the application. Figure A13 shows the seven "
         "application tables with their PostgreSQL data types, keys and relationships.",
         main_text,
     )
@@ -379,13 +381,11 @@ def build_report() -> int:
                 "Earlier checks caught two counting problems. Counting each cleaned line inflated "
                 "basket totals. The corrected count uses each member and date once. The graph omitted "
                 "items from single-item baskets, so node creation now precedes pair counting. Verification used "
-                "unittest (Croft, 2026c; Python Software Foundation, n.d.). Each of five fresh test "
-                "runs passed all 29 tests, including 12 local tests and 17 integration tests (Figure A6 "
-                "and Figure A7). Integration used isolated "
-                "PostgreSQL 17.11 with synthetic records. The run verified application behaviour on "
-                "PostgreSQL. Hosted Supabase connectivity was outside the scope of this run. The integration "
-                "tests cover sign-in, filters, CRUD, import, graph output "
-                "and migrations. PostgreSQL initially rejected purchase creation because the lookup "
+                "unittest (Croft, 2026c; Python Software Foundation, n.d.). All 34 tests passed, "
+                "including 12 local and 22 integration tests (Figure A6 and Figure A7). Integration used isolated "
+                "PostgreSQL 17.11 and covered sign-in, filters, CRUD, import, graph output and upgrades. "
+                "A separate check confirmed the hosted Supabase upgrade to 0003 preserved row counts "
+                "for the existing tables. PostgreSQL initially rejected purchase creation because the lookup "
                 "compared a text column with a date. Using the same ISO date string for lookup and "
                 "insertion fixed the mismatch. The create form now retains its reference across the "
                 "server request so it can reset and refresh the list after a save. Sign-in buttons "
@@ -457,7 +457,8 @@ def build_report() -> int:
                     "source CSV to 400 with a generic message and a missing basket item to 404. "
                     "Authentication returns 401 for missing or invalid credentials, and duplicate "
                     "accounts return 409. The integration test checks status codes and response "
-                    "details, then confirms the basket summary stays unchanged (Figure A8).",
+                    "details and verifies that the basket summary stays unchanged (Figure A8). "
+                    "Database errors return a reference linked to the route and SQLSTATE in the server log.",
                 ),
                 (
                     "7.2 SQL injection prevention",
@@ -491,25 +492,23 @@ def build_report() -> int:
                 ),
                 (
                     "7.4 Account security and moderation",
-                    "Analysts can view and export analytics. FastAPI checks the stored role on privileged "
-                    "requests, including imports, edits and moderation (OWASP, n.d.-a). The Settings "
-                    "page shows the user's profile and verifies the current password before saving a "
-                    "new hash (Figure A11). Password changes, blocking and explicit session revocation "
-                    "invalidate earlier tokens through a stored session version (OWASP, n.d.-c). The Admin "
-                    "accounts page supports account search, blocking, unblocking and activity review "
-                    "(Figure A10). Blocking, session revocation and role grants require a reason and record "
-                    "the actor, target and time in the audit history (OWASP, n.d.-b). Existing "
-                    "administrators can grant administrator access to active analysts; blocked accounts "
-                    "must first be unblocked. A role grant invalidates the target's current sessions, so "
-                    "the new administrator must sign in again. Administrator accounts cannot be targeted.",
+                    "FastAPI validates signed JWTs and checks the current role and account status in PostgreSQL "
+                    "(OWASP, n.d.-a). Settings verifies the current password before replacing its hash (Figure A11). "
+                    "Password changes, blocking, session revocation and role changes invalidate earlier tokens "
+                    "through a stored session version (OWASP, n.d.-c). Administrators can block or unblock analysts, "
+                    "promote active analysts and demote another administrator (Figure A10). Moderation requires "
+                    "a reason. Audit records cover moderation, failed sign-ins for known accounts and shared basket-item "
+                    "deletions (OWASP, n.d.-b).",
                 ),
                 (
                     "7.5 Admin overview and user guidance",
                     "The booking project uses role-specific views and highlights work needing administrator "
                     "attention (Group Project Team, 2026). Basketly applies that approach through a summary "
                     "of active and blocked analysts and moderation actions in the past seven days. Admins "
-                    "can filter the audit log by account and action (Figure A10). The guide now explains "
-                    "role permissions and account privacy (Figure A12).",
+                    "can filter the audit log by account and action (Figure A10). The guide explains "
+                    "role permissions and account privacy (Figure A12). My dataset lets users upload, preview, replace, "
+                    "export and remove an owner-only CSV (Figure A15). The server validates its format and applies a "
+                    "2 MiB limit (OWASP, n.d.-d). Appendix E sets out the CRUD permissions.",
                 ),
                 (
                     "7.6 Demo accounts",
@@ -612,6 +611,11 @@ def build_report() -> int:
             "(Accessed: 9 December 2026).", "Session Management Cheat Sheet",
         ),
         (
+            "OWASP (n.d.-d) ‘File Upload Cheat Sheet’. Available from: "
+            "https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html "
+            "(Accessed: 9 December 2026).", "File Upload Cheat Sheet",
+        ),
+        (
             "Pydantic (n.d.) ‘Fields’. Available from: "
             "https://docs.pydantic.dev/latest/concepts/fields/ (Accessed: 9 December 2026).",
             "Fields",
@@ -702,19 +706,20 @@ def build_report() -> int:
         "Figure A1 comes from the project architecture diagram. Figures A2–A5 show the application "
         "using the supplied coursework data. Figures A6–A9 show captured verification output "
         "from the local Python and PostgreSQL runs. Figures A10–A12 show the account workflow "
-        "using synthetic test profiles. Figures A13 and A14 document the database schema and runtime flow."
+        "using synthetic test profiles. Figures A13 and A14 document the database schema and runtime flow. "
+        "Figure A15 shows a private dataset with synthetic basket records."
     )
     figures = [
         ("architecture_schema.png", "Figure A1. Application architecture and relational schema."),
         ("dashboard.png", "Figure A2. Overview dashboard with item, monthly and basket-size charts."),
         ("filters.png", "Figure A3. Record filters and CSV export."),
         ("relationships.png", "Figure A4. Co-purchase rankings and item suggestions."),
-        ("management.png", "Figure A5. Administrator form for managing basket records."),
+        ("management.png", "Figure A5. Administrator controls for adding, updating and deleting shared basket items."),
         ("unit_tests.png", "Figure A6. Output from 12 passing local tests."),
-        ("integration_tests.png", "Figure A7. Output from 17 passing PostgreSQL integration tests."),
+        ("integration_tests.png", "Figure A7. Output from 22 passing PostgreSQL integration tests."),
         ("http_validation.png", "Figure A8. HTTP error responses and unchanged basket summary."),
         ("sql_parameter_binding.png", "Figure A9. PostgreSQL parameter binding and query allowlisting."),
-        ("admin_accounts.png", "Figure A10. Administrator overview, account moderation and filtered audit history."),
+        ("admin_accounts.png", "Figure A10. Administrator account list, moderation, role controls and filtered audit history."),
         ("account_settings.png", "Figure A11. Analyst profile and password settings."),
         ("user_guide.png", "Figure A12. In-app guidance for analysts."),
     ]
@@ -724,13 +729,18 @@ def build_report() -> int:
         add_figure(document, filename, caption)
     document.add_page_break()
     document.add_heading("A.1 Database schema", level=2)
-    document.add_paragraph("Column types and constraints were checked against the isolated PostgreSQL database after migration 0002.")
+    document.add_paragraph("Column types and constraints were checked against isolated PostgreSQL after migration 0003.")
     add_figure(document, "database_schema.png",
                "Figure A13. PostgreSQL column types, keys and table relationships.", max_height=6.8)
     document.add_page_break()
     document.add_heading("A.2 Program flow", level=2)
     add_figure(document, "program_flow.png",
                "Figure A14. Startup, authentication, role checks and application requests.", max_height=6.8)
+    document.add_page_break()
+    document.add_heading("A.3 Analyst dataset management", level=2)
+    add_figure(document, "private_dataset.png",
+               "Figure A15. Create or replace an analyst’s CSV, read its preview, export it, or remove it.",
+               max_height=6.8)
 
     document.add_page_break()
     document.add_heading("Appendix B. Recommendation evaluation", level=1)
@@ -806,10 +816,10 @@ def build_report() -> int:
     )
     document.add_heading("C.4 Functional verification", level=2)
     document.add_paragraph(
-        "Five fresh unittest runs each passed 29 tests against a disposable PostgreSQL database. "
-        "A separate browser run checked sign-in and sign-out, dataset import, charts, filters, pagination, "
-        "CSV download, the SQL example, recommendations, basket editing, account moderation, audit "
-        "filters, the user guide and password change."
+        "Five fresh unittest runs each passed 34 tests, including 22 against disposable PostgreSQL. "
+        "A Chromium run checked sign-in and sign-out, sample import, charts, filters, pagination, "
+        "CSV export, query examples, recommendations, shared basket CRUD, private dataset CRUD and "
+        "isolation, account moderation, audit filters, the guide and password change."
     )
 
     document.add_page_break()
@@ -822,8 +832,8 @@ def build_report() -> int:
              "Install dependencies, configure the environment, and start FastAPI. The root entry point exposes the app."],
             ["Dashboard", "frontend/index.html, frontend/static/",
              "Page structure, styles and browser code. The dashboard calls the FastAPI routes."],
-            ["API and accounts", "basket_app/ (api.py, auth.py, schemas.py, security.py, admin_setup.py)",
-             "Analytics and basket routes, request validation, passwords, sessions and administrator setup."],
+            ["API and accounts", "basket_app/ (api.py, auth.py, personal_data.py, schemas.py, security.py, admin_setup.py)",
+             "Analytics, shared baskets and private datasets, validation, passwords, sessions and administrator setup."],
             ["Database", "basket_app/database.py, models.py, repositories.py, migrations/, alembic.ini",
              "Database sessions, relational models, queries and versioned schema changes."],
             ["Cleaning and ranking", "basket_app/pipeline.py, basket_app/analytics.py, export_cleaned_data.py",
@@ -841,6 +851,31 @@ def build_report() -> int:
         "Git tracks source files, migration revisions, coursework data and report evidence. "
         "The local .env holds credentials, .venv contains installed dependencies, and data/activity.log "
         "records runtime events. The project excludes these local files from Git."
+    )
+
+    document.add_page_break()
+    document.add_heading("Appendix E. CRUD permissions", level=1)
+    add_table(
+        document,
+        ["Resource", "Create", "Read", "Update", "Delete"],
+        [
+            ["Shared baskets", "Admin imports the sample or adds a line.",
+             "Both roles browse and export records.", "Admin changes quantity.",
+             "Admin removes a line. The action is audited (Figure A5)."],
+            ["Private CSV", "Both roles upload their own CSV.",
+             "The owner previews and exports it.", "The owner replaces it.",
+             "The owner removes it (Figure A15)."],
+            ["Accounts", "Anyone can register while enabled.",
+             "Users see their own profile. Admins list accounts.",
+             "Users change their own password. Admins manage account access and roles.",
+             "Blocking retains the account and audit history (Figures A10 and A11)."],
+        ],
+        [],
+    )
+    document.add_paragraph(
+        "Private CSV access uses the authenticated account ID, including for administrators. "
+        "Set ALLOW_REGISTRATION=false and restart FastAPI to close public sign-up. "
+        "Existing users can still sign in and use their assigned permissions."
     )
 
     word_count = sum(len(re.findall(r"\b[\w'-]+\b", text)) for text in main_text)

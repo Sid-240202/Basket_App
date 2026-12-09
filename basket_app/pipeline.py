@@ -31,13 +31,18 @@ class DataLoader:
         if not source.is_file():
             raise FileNotFoundError(f"Dataset file not found: {source}")
         with source.open("r", encoding="utf-8-sig", newline="") as file:
-            reader = csv.DictReader(file)
-            if reader.fieldnames is None:
-                raise ValueError("The CSV is empty or has no header row.")
-            missing = set(REQUIRED_COLUMNS) - set(reader.fieldnames)
-            if missing:
-                raise ValueError(f"CSV is missing required columns: {', '.join(sorted(missing))}")
-            return list(reader)
+            return list(self.read(file))
+
+    def read(self, lines: Iterable[str]) -> Iterable[dict[str, str]]:
+        reader = csv.DictReader(lines, strict=True)
+        if reader.fieldnames is None:
+            raise ValueError("The CSV is empty or has no header row.")
+        missing = set(REQUIRED_COLUMNS) - set(reader.fieldnames)
+        if missing:
+            raise ValueError(f"CSV is missing required columns: {', '.join(sorted(missing))}")
+        if len(reader.fieldnames) != len(set(reader.fieldnames)):
+            raise ValueError("The CSV contains duplicate column names.")
+        return reader
 
 
 class DataCleaner:

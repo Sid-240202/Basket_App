@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import sessionmaker
 
 from supabase_test_support import configure_test_database, reset_test_database
@@ -155,6 +156,9 @@ class AuthenticationApiTests(unittest.TestCase):
             self.client.get("/api/summary", headers=headers).json()["records"],
             0,
         )
+        audit = self.client.get("/auth/admin/audit?action=basket_item_deleted", headers=headers).json()
+        self.assertEqual(len(audit), 1)
+        self.assertIsNone(audit[0]["target_id"])
 
     def test_registration_rejects_weak_password_and_malformed_username(self) -> None:
         response = self.client.post(
@@ -323,8 +327,10 @@ class AuthenticationApiTests(unittest.TestCase):
                 self.assertEqual(self.client.get("/auth/admin/overview", headers=admin).json()["blocked_analysts"], 1)
         self.assertEqual(self.client.get("/auth/me", headers=restored).status_code, 401)
         events = self.client.get("/auth/admin/audit", headers=admin).json()
-        self.assertEqual([event["action"] for event in events], ["revoke_sessions", "unblock", "block"])
-        self.assertTrue(all(event["actor_id"] == admin_id and event["target_id"] == analyst_id for event in events))
+        self.assertEqual([event["action"] for event in events], ["revoke_sessions", "unblock", "login_failed", "block"])
+        self.assertTrue(all(event["target_id"] == analyst_id for event in events))
+        self.assertIsNone(events[2]["actor_id"])
+        self.assertTrue(all(event["actor_id"] == admin_id for event in events if event["action"] != "login_failed"))
         filtered = self.client.get("/auth/admin/audit", headers=admin, params={
             "target_id": analyst_id, "action": "block",
         })
@@ -362,7 +368,68 @@ class AuthenticationApiTests(unittest.TestCase):
         self.assertEqual(len(events), 1)
         self.assertEqual(events[0]["actor_id"], admin_id)
         self.assertEqual(events[0]["reason"], "role change approved")
-        self.assertEqual(self.client.get("/auth/admin/users", headers=self._login("promoted_user")).status_code, 200)
+        promoted_token = self._login("promoted_user")
+        self.assertEqual(self.client.get("/auth/admin/users", headers=promoted_token).status_code, 200)
+        self.assertEqual(self.client.post(f"/auth/admin/users/{admin_id}/actions", headers=admin, json={
+            "action": "revoke_admin", "reason": "self-demotion forbidden",
+        }).status_code, 403)
+        demoted = self.client.post(path, headers=admin, json={
+            "action": "revoke_admin", "reason": "return to analyst access",
+        })
+        self.assertEqual(demoted.status_code, 200, demoted.text)
+        self.assertEqual(demoted.json()["role"], "user")
+        self.assertEqual(self.client.get("/auth/me", headers=promoted_token).status_code, 401)
+        self.assertEqual(self.client.get("/auth/admin/users", headers=self._login("promoted_user")).status_code, 403)
+        self.assertEqual(len(self.client.get("/auth/admin/audit?action=admin_revoked", headers=admin).json()), 1)
+
+    def test_private_csv_crud_and_owner_isolation(self) -> None:
+        _, analyst = self._account("upload_owner")
+        _, admin = self._account("upload_admin", admin=True)
+        endpoint = "/api/private-dataset"
+        csv = "Member_number,Date,itemDescription\n1,01-01-2021,milk\n1,01-01-2021,milk\n1,01-01-2021,bread\ninvalid,01-01-2021,pear\n"
+        headers = {**analyst, "Content-Type": "text/csv"}
+        self.assertEqual(self.client.put(endpoint, content=csv).status_code, 401)
+        self.assertEqual(self.client.put(endpoint, headers=analyst, content=csv).status_code, 415)
+        uploaded = self.client.put(endpoint, headers=headers, content=csv)
+        self.assertEqual(uploaded.status_code, 200, uploaded.text)
+        self.assertEqual(uploaded.json()["item_occurrences"], 3)
+        self.assertEqual(uploaded.json()["rejected_rows"], 1)
+        self.assertEqual(uploaded.json()["repeated_rows"], 1)
+        self.assertEqual(self.client.get(endpoint, headers=admin).json(), None)
+        self.assertEqual(self.client.get(f"{endpoint}/export", headers=admin).status_code, 404)
+        self.assertEqual(self.client.delete(endpoint, headers=admin).status_code, 204)
+        self.assertEqual(self.client.get(endpoint, headers=analyst).json(), uploaded.json())
+        self.assertIn("1,2021-01-01,milk,2", self.client.get(f"{endpoint}/export", headers=analyst).text)
+        self.assertEqual(self.client.put(endpoint, headers=headers, content="bad header\n1").status_code, 400)
+        with patch("basket_app.personal_data.MAX_CSV_BYTES", 10):
+            self.assertEqual(self.client.put(endpoint, headers=headers, content=csv).status_code, 413)
+        self.assertEqual(self.client.get(endpoint, headers=analyst).json(), uploaded.json())
+        replacement = self.client.put(endpoint, headers=headers, content=csv.replace("milk", "apple"))
+        self.assertEqual(replacement.json()["top_items"][0]["item_name"], "apple")
+        self.assertEqual(self.client.get("/api/summary", headers=analyst).json()["records"], 0)
+        self.assertEqual(self.client.delete(endpoint, headers=analyst).status_code, 204)
+        self.assertIsNone(self.client.get(endpoint, headers=analyst).json())
+
+    def test_registration_control_preserves_existing_login(self) -> None:
+        self._account("existing_user")
+        with patch("basket_app.auth.ALLOW_REGISTRATION", False):
+            self.assertEqual(self.client.get("/auth/options").json(), {"allow_registration": False})
+            response = self.client.post("/auth/register", json={
+                "username": "pending_user", "email": "pending@example.com", "password": "test-only-password",
+            })
+            self.assertEqual(response.status_code, 403)
+            self._login("existing_user")
+
+    def test_database_errors_have_safe_reference(self) -> None:
+        _, analyst = self._account("db_error_user")
+        with patch("basket_app.repositories.BasketRepository.summary", side_effect=OperationalError(
+            "test statement", {}, Exception("private database detail"),
+        )):
+            with self.assertLogs("uvicorn.error", level="ERROR") as log:
+                response = self.client.get("/api/summary", headers=analyst)
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("Reference", response.json()["detail"])
+        self.assertNotIn("private database detail", response.text + "\n".join(log.output))
 
 
 AuthenticationApiTests = unittest.skipUnless(

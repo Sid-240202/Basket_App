@@ -10,6 +10,7 @@ const state = {
   accountSearch: "",
   accountRequest: 0,
   auditRequest: 0,
+  privateRequest: 0,
   toastTimer: null,
 };
 
@@ -17,6 +18,7 @@ const pageNames = {
   overview: "Overview",
   explore: "Explore data",
   relationships: "Item relationships",
+  private: "My dataset",
   manage: "Manage baskets",
   settings: "Settings",
   admin: "Admin accounts",
@@ -41,6 +43,7 @@ async function request(path, options = {}) {
     throw new Error("Cannot reach the Basketly service. Check that the server is running.");
   }
   if (response.status === 204) return null;
+  if (response.ok && response.headers.get("content-type")?.startsWith("text/csv")) return response.blob();
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     if (response.status === 401 && state.user && state.token === requestToken) {
@@ -77,12 +80,16 @@ function endSession(message = "") {
   state.user = null;
   state.accountRequest += 1;
   state.auditRequest += 1;
+  state.privateRequest += 1;
   localStorage.removeItem("basketly_token");
   document.querySelector("#account-action-dialog").close();
   document.querySelector("#account-results").replaceChildren();
   document.querySelector("#account-audit").replaceChildren();
   document.querySelector("#password-form").reset();
   document.querySelector("#login-form").reset();
+  document.querySelector("#private-upload").reset();
+  renderPrivateDataset(null);
+  setText("#private-status", "");
   showAuth();
   switchAuth("login");
   setAuthMessage(message, false);
@@ -136,6 +143,7 @@ function setView(view) {
   window.scrollTo(0, 0);
   if (view === "explore") loadRecords();
   if (view === "relationships") loadRelationships();
+  if (view === "private") loadPrivateDataset();
   if (view === "manage") loadManageRecords();
   if (view === "admin") {
     loadAccounts();
@@ -214,15 +222,16 @@ async function loadAccounts() {
     setText("#blocked-analysts", number(overview.blocked_analysts));
     setText("#recent-moderation-actions", number(overview.moderation_actions_last_7_days));
     document.querySelector("#account-results").innerHTML = accounts.length ? `
-      <table><thead><tr><th scope="col">Account</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+      <table><thead><tr><th scope="col">Account</th><th scope="col">Created</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
       <tbody>${accounts.slice(0, pageSize).map(account => `
         <tr><td><strong>${escapeHtml(account.username)}</strong> <small>#${account.id}</small><br>${escapeHtml(account.email)}</td>
+        <td>${escapeHtml(new Date(account.created_at).toLocaleDateString())}</td>
         <td>${account.role === "admin" ? "Administrator" : "Analyst"}</td>
         <td>${account.is_active ? "Active" : "Blocked"}</td><td class="account-actions">
         ${account.role === "user" ? `
           ${account.is_active ? `<button class="button button-outline button-small" data-account-id="${account.id}" data-account-action="grant_admin" type="button">Grant admin</button>` : ""}
           <button class="button button-outline button-small" data-account-id="${account.id}" data-account-action="${account.is_active ? "block" : "unblock"}" type="button">${account.is_active ? "Block" : "Unblock"}</button>
-          ${account.is_active ? `<button class="button button-outline button-small" data-account-id="${account.id}" data-account-action="revoke_sessions" type="button">Revoke sessions</button>` : ""}` : "—"}
+          ${account.is_active ? `<button class="button button-outline button-small" data-account-id="${account.id}" data-account-action="revoke_sessions" type="button">Revoke sessions</button>` : ""}` : account.id === state.user.id ? "—" : `<button class="button button-outline button-small" data-account-id="${account.id}" data-account-action="revoke_admin" type="button">Remove admin</button>`}
         </td></tr>`).join("")}</tbody></table>` : '<p class="table-empty">No accounts found.</p>';
     document.querySelector("#account-prev").disabled = state.accountOffset === 0;
     document.querySelector("#account-next").disabled = accounts.length <= pageSize;
@@ -242,7 +251,7 @@ async function loadAudit() {
       <table><thead><tr><th scope="col">When</th><th scope="col">Action</th><th scope="col">Actor</th><th scope="col">Account ID</th><th scope="col">Reason</th></tr></thead>
       <tbody>${events.map(event => `<tr><td>${escapeHtml(new Date(event.created_at).toLocaleString())}</td>
         <td>${escapeHtml(event.action.replaceAll("_", " "))}</td><td>${event.actor_id ?? "Operator"}</td>
-        <td>${event.target_id}</td><td>${escapeHtml(event.reason)}</td></tr>`).join("")}</tbody></table>` : '<p class="table-empty">No matching account activity.</p>';
+        <td>${event.target_id ?? "—"}</td><td>${escapeHtml(event.reason)}</td></tr>`).join("")}</tbody></table>` : '<p class="table-empty">No matching account activity.</p>';
   } catch (error) {
     showToast(error.message, true);
   }
@@ -338,11 +347,45 @@ function exportRecords() {
   if (!state.records.length) return;
   const columns = ["transaction_id", "member_number", "purchase_date", "item_id", "item_name", "quantity"];
   const csv = [columns.join(","), ...state.records.map((row) => columns.map((key) => `"${String(row[key] ?? "").replaceAll('"', '""')}"`).join(","))].join("\n");
+  downloadCsv(new Blob([csv], { type: "text/csv;charset=utf-8" }), "filtered_basket_records.csv");
+}
+
+function downloadCsv(blob, filename) {
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-  link.download = "filtered_basket_records.csv";
+  link.href = URL.createObjectURL(blob);
+  link.download = filename;
   link.click();
   URL.revokeObjectURL(link.href);
+}
+
+function renderPrivateDataset(data) {
+  document.querySelector("#private-data").classList.toggle("is-hidden", !data);
+  const items = document.querySelector("#private-top-items");
+  const preview = document.querySelector("#private-preview");
+  if (!data) {
+    items.replaceChildren();
+    preview.replaceChildren();
+    return;
+  }
+  setText("#private-occurrences", number(data.item_occurrences));
+  setText("#private-baskets", number(data.baskets));
+  setText("#private-members", number(data.members));
+  setText("#private-cleaning", `Showing ${number(data.preview.length)} of ${number(data.cleaned_rows)} cleaned rows. ${number(data.rejected_rows)} rows rejected and ${number(data.repeated_rows)} repeats combined.`);
+  items.innerHTML = data.top_items.map(row => `<li>${escapeHtml(row.item_name)} (${number(row.purchases)})</li>`).join("");
+  preview.innerHTML = data.preview.map(row => `<tr><td>${number(row.member_number)}</td><td>${escapeHtml(row.purchase_date)}</td>
+    <td>${escapeHtml(row.item_name)}</td><td>${number(row.quantity)}</td></tr>`).join("");
+}
+
+async function loadPrivateDataset() {
+  const id = ++state.privateRequest;
+  try {
+    const dataset = await request("/api/private-dataset");
+    if (id !== state.privateRequest) return;
+    renderPrivateDataset(dataset);
+    setText("#private-status", dataset ? "Private dataset loaded." : "You have no private dataset.");
+  } catch (error) {
+    if (id === state.privateRequest) setText("#private-status", error.message);
+  }
 }
 
 async function loadRelationships() {
@@ -616,6 +659,62 @@ document.querySelector("#manage-records").addEventListener("click", async (event
 document.querySelector("#add-form").addEventListener("submit", submitPurchase);
 document.querySelector("#query-button").addEventListener("click", runQuery);
 
+document.querySelector("#private-upload").addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const file = document.querySelector("#private-file").files[0];
+  if (!file) return;
+  const submit = form.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  const id = ++state.privateRequest;
+  try {
+    const dataset = await request("/api/private-dataset", {
+      method: "PUT", headers: { "Content-Type": "text/csv" }, body: file,
+    });
+    if (id !== state.privateRequest) return;
+    form.reset();
+    renderPrivateDataset(dataset);
+    setText("#private-status", "Private dataset loaded.");
+  } catch (error) {
+    if (id === state.privateRequest) setText("#private-status", error.message);
+  } finally {
+    submit.disabled = false;
+  }
+});
+
+document.querySelector("#private-export").addEventListener("click", async () => {
+  try {
+    downloadCsv(await request("/api/private-dataset/export"), "private_basket_dataset.csv");
+  } catch (error) {
+    showToast(error.message, true);
+  }
+});
+
+document.querySelector("#private-delete").addEventListener("click", async () => {
+  if (!confirm("Remove your private dataset?")) return;
+  const id = ++state.privateRequest;
+  try {
+    await request("/api/private-dataset", { method: "DELETE" });
+    if (id !== state.privateRequest) return;
+    renderPrivateDataset(null);
+    setText("#private-status", "Your private dataset was removed.");
+  } catch (error) {
+    if (id === state.privateRequest) setText("#private-status", error.message);
+  }
+});
+
+async function loadRegistrationOptions() {
+  try {
+    const options = await request("/auth/options");
+    if (!options.allow_registration) {
+      document.querySelector('[data-auth="register"]').classList.add("is-hidden");
+      if (document.querySelector('[data-auth="register"]').classList.contains("is-active")) switchAuth("login");
+    }
+  } catch (error) {
+    console.warn("Could not load registration settings.", error.message);
+  }
+}
+
 async function start() {
   if (!state.token) {
     showAuth();
@@ -631,4 +730,5 @@ async function start() {
 }
 
 document.querySelectorAll(".auth-form button[type=submit]").forEach(button => { button.disabled = false; });
+loadRegistrationOptions();
 start();

@@ -12,6 +12,7 @@ def main() -> None:
     args = parser.parse_args()
     with SessionLocal() as db:
         users = UserRepository(db)
+        users.serialize_moderation()
         account = users.get_by_identifier(args.username)
         target = users.lock(account.id) if account else None
         if target is None or not target.is_active:

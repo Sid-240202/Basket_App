@@ -55,23 +55,40 @@ adding policies for browser clients. Use the FastAPI routes from the dashboard.
 | --- | --- | --- |
 | Overview, item ranking, filtered records, co-purchases, CSV export | Yes | Yes |
 | Personal profile, password change and User guide | Yes | Yes |
-| Dataset import and basket edits | | Yes |
-| Account search, block or unblock, grant admin access, session revocation, audit history | | Yes |
+| Upload, view, replace, export or remove your own private CSV | Yes | Yes |
+| Shared dataset import and basket edits | | Yes |
+| Account search, analyst blocking, role changes, session revocation and audit history | | Yes |
 
 Administrators can load the supplied CSV with **Load sample dataset** or
 **Refresh dataset**. Re-import replaces the shared basket data. In **Admin
 accounts**, record a reason when moderating an analyst. Blocking and revoking
 sessions invalidate existing tokens. Unblocking lets the analyst sign in again
 with their current password. Administrator accounts are protected from these
-in-app blocking actions. Existing administrators can grant administrator access
-to active analysts from **Admin accounts**; promotion requires a reason, is
-recorded in the audit history, and invalidates the target's existing sessions.
+in-app blocking actions. Administrators can grant admin access to active analysts
+or remove it from another administrator. The app prevents self-demotion. Role
+changes require a reason, appear in the audit history and invalidate the target's
+existing sessions. A JWT identifies the account and session version. Protected
+requests check the current role in PostgreSQL.
 The account overview shows active and blocked analysts and moderation activity
-over the last seven days. Filter the audit log by account ID and action.
+over the last seven days. Filter the audit log by account ID and action. It also
+records rejected sign-ins for known accounts and shared basket item deletions.
 
 In **Settings**, changing your own password requires the current password and
 signs you out on all devices. Use **User guide** for analytics instructions and
 guidance on interpreting basket counts and co-purchases, role permissions and account privacy.
+
+### Upload a private dataset
+
+In **My dataset**, upload a UTF-8 CSV of at most 2 MiB with `Member_number`,
+`Date` in `DD-MM-YYYY`, and `itemDescription`. The app cleans the rows and shows
+the counts, top items and a preview. Upload again to replace your dataset or use
+**Remove dataset** to delete it. **Export cleaned CSV** downloads all cleaned
+rows. The shared dashboard continues to use the coursework dataset. The API
+derives ownership from the authenticated account, including for administrators.
+
+Migration `0003_private_datasets` creates the private dataset table with row-level
+security and expands the audit log. Apply `alembic upgrade head` before starting
+the updated app. Existing accounts, baskets and audit events carry over.
 
 ### Configuration and secrets
 
@@ -80,6 +97,7 @@ guidance on interpreting basket counts and co-purchases, role permissions and ac
 | `SUPABASE_DB_URL` | PostgreSQL connection URI from **Connect** in the Supabase dashboard. Use a session-mode pooler URI if direct connectivity is unavailable. |
 | `PAI_SECRET_KEY` | JWT signing secret of at least 32 characters. Generate one with `openssl rand -hex 32`. |
 | `SUPABASE_TEST_DB_URL` | Optional disposable PostgreSQL endpoint for integration tests. |
+| `ALLOW_REGISTRATION` | Defaults to `true`. Set `false` and restart the app to close account creation while retaining sign-in for existing users. |
 
 Store real values in the ignored `.env` or in your deployment's secret store.
 The checked-in `.env.example` contains blank settings. The application uses
@@ -121,8 +139,8 @@ Alembic migrations. Integration tests recreate the application tables. Set
 `SUPABASE_TEST_DB_URL` only to a disposable local PostgreSQL database or a
 separate Supabase test project. The integration tests are skipped if it is unset.
 
-The report records five complete runs with 29 passing tests each, including
-12 local tests and 17 integration tests against isolated PostgreSQL 17.11.
+Five fresh suite runs each passed 34 tests, including 12 local tests and 22
+integration tests against isolated PostgreSQL 17.11.
 The 10-fold evaluation groups baskets
 by member and rebuilds the graph and popularity baseline for each training
 split. Mean Hit@5 was **35.80% for the graph** and **37.52% for the baseline**.

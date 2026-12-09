@@ -81,7 +81,7 @@ class SupabaseMigrationTests(unittest.TestCase):
 
         table_names = set(inspect(self.engine).get_table_names())
         self.assertTrue(
-            {"users", "members", "items", "transactions", "basket_items", "account_audit_events"}.issubset(
+            {"users", "members", "items", "transactions", "basket_items", "account_audit_events", "private_datasets"}.issubset(
                 table_names
             )
         )
@@ -103,7 +103,23 @@ class SupabaseMigrationTests(unittest.TestCase):
             protected = set(connection.scalars(text(
                 "SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relrowsecurity"
             )))
-            self.assertTrue({"users", "members", "items", "transactions", "basket_items", "account_audit_events"} <= protected)
+            self.assertTrue({"users", "members", "items", "transactions", "basket_items", "account_audit_events", "private_datasets"} <= protected)
+
+    def test_private_dataset_upgrade_preserves_existing_audit_events(self) -> None:
+        reset_test_database(self.engine, self.base, create_schema=False)
+        command.upgrade(Config(str(PROJECT_ROOT / "alembic.ini")), "0002_account_roles")
+        with self.engine.begin() as connection:
+            connection.exec_driver_sql(
+                "INSERT INTO users (username,email,password_hash) VALUES ('legacy', 'legacy@example.com', 'fixture')"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO account_audit_events (target_id,action,reason,created_at) "
+                "SELECT id,'admin_granted','existing event',now() FROM users"
+            )
+        self._upgrade()
+        with self.engine.connect() as connection:
+            self.assertEqual(connection.scalar(text("SELECT reason FROM account_audit_events")), "existing event")
+            self.assertEqual(connection.scalar(text("SELECT count(*) FROM private_datasets")), 0)
 
 
 SupabaseMigrationTests = unittest.skipUnless(

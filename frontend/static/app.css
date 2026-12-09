@@ -330,3 +330,5 @@ td:first-child { color: #3e4c44; font-weight: 600; }
 .audit-filters { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
 .audit-filters label { display: grid; gap: 5px; }
 .audit-filters input, .audit-filters select { width: 10rem; max-width: 100%; padding: 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--white); color: var(--ink); }
+.audit-filters input[type=file] { width: min(100%, 25rem); }
+.private-summary, .private-actions { margin-top: 16px; }
