@@ -13,6 +13,7 @@ from .config import PROJECT_ROOT
 from .api import api_router
 from .auth import auth_router
 from .personal_data import router as private_dataset_router
+from .tasks import router as task_router
 
 app = FastAPI(
     title="Supermarket Basket Analytics API",
@@ -28,6 +29,7 @@ app.mount(
 app.include_router(auth_router)
 app.include_router(api_router)
 app.include_router(private_dataset_router)
+app.include_router(task_router)
 logger = logging.getLogger("uvicorn.error")
 
 

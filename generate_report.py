@@ -219,7 +219,7 @@ def build_report() -> int:
 
     sections = [
         (
-            "1. Project and AI",
+            "1. Project Overview",
             (
                 "The application supports two tasks: exploring basket activity and ranking groups "
                 "of products that appear together. The dataset has member, date and item fields. "
@@ -229,21 +229,17 @@ def build_report() -> int:
             ),
         ),
         (
-            "2. What the app needs to do",
+            "2. Requirement Analysis",
             (
-                "The app needs to load and clean the CSV, save and find records, filter and export "
-                "them, show charts, support adding and changing records, and suggest related items. "
-                "It also needs to be clear to use, reliable when data is invalid, and easy to change. "
-                "The app also includes CSV export, activity logs, input checks, record changes, "
-                "configuration settings, unit tests and a README. "
-                "The interface groups workflows into Overview, Explore, Relationships and Manage. "
-                "The API validates requests, and the cleaner counts rejected rows. "
-                "The project requirements are set out in the assessment scenario "
-                "(University of Warwick, n.d.-c)."
+                "The assessment requires CSV cleaning, SQL storage and querying, record edits, filters, "
+                "visualisation, related-item suggestions and export (University of Warwick, n.d.-c). "
+                "Dedicated views support usability. Request validation and rejected-row counts make "
+                "invalid inputs visible. Separate cleaning, storage and ranking code supports maintenance. "
+                "Record pagination limits browser payloads as the dataset grows."
             ),
         ),
         (
-            "3. How I built the app",
+            "3. Software Design and Implementation",
             (
                 "The application separates its responsibilities across classes. DataLoader reads the CSV, DataCleaner "
                 "checks and tidies each row, and DataExporter saves a cleaned CSV. SQLAlchemy models "
@@ -255,7 +251,11 @@ def build_report() -> int:
                 "server-side SUPABASE_DB_URL setting. FastAPI returns results for charts, filters and "
                 "exports. Figure A1 shows the architecture. Figure A14 follows the application from "
                 "configuration and startup through sign-in, role checks and the response. Appendix D "
-                "maps each part of the flow to its source and output files. The cleaner "
+                "maps the source files. Team tasks let staff coordinate basket data reviews. TaskService "
+                "enforces owner, editor, viewer and administrator-reviewer permissions. Users can filter "
+                "by assignee or creator and discuss tasks with mentions (Figure A16, Figure A17 and Appendix E). "
+                "Membership changes and assignment writes lock the same list row so removing a member clears "
+                "assignments atomically. The cleaner "
                 "and graph can also run independently of the database. The repository "
                 "takes a SQLAlchemy session, so integration tests can exercise the same methods with "
                 "a disposable database. The recommendation route relies on the graph's public ranking "
@@ -266,7 +266,7 @@ def build_report() -> int:
             ),
         ),
         (
-            "4. Cleaning the data and storing it",
+            "4. Dataset Preparation and Database Design",
             (
                 f"The cleaning pipeline processed all {clean_result.source_rows:,} rows in the supplied dataset (Anon., n.d.). "
                 f"The required fields were filled in, "
@@ -320,13 +320,14 @@ def build_report() -> int:
         "the CSV replaces the shared basket data. Indexes cover member, transaction date and the item "
         "foreign key. The item-name filter uses contains matching, so the foreign-key index alone "
         "does not establish its performance. ISO date strings support ordered range comparisons, "
-        "but the database column leaves date validation to the application. Figure A13 shows the seven "
-        "application tables with their PostgreSQL data types, keys and relationships.",
+        "but the database column leaves date validation to the application. Figure A13 shows the basket "
+        "and account tables. Migration 0004 adds four collaboration tables. Figure A18 shows "
+        "their keys, types and links to accounts. The hosted upgrade preserved existing table counts.",
         main_text,
     )
     sections_after_schema = [
         (
-            "5. Data structures and steps",
+            "5. Data Structures and Algorithms",
             (
                 "Each product is a node in an undirected graph. Edge weights count shared baskets, "
                 "so two units of one item add at most one co-occurrence with another product. "
@@ -348,7 +349,7 @@ def build_report() -> int:
             ),
         ),
         (
-            "6. Results and dashboard",
+            "6. Analytics, Visualisation, and AI Relevance",
             (
                 f"The cleaned data has {summary['records']:,} item records, "
                 f"{summary['members']:,} members, {summary['items']:,} items and "
@@ -376,16 +377,15 @@ def build_report() -> int:
             ),
         ),
         (
-            "7. Testing, security and evaluation",
+            "7. Testing and Debugging",
             (
                 "Earlier checks caught two counting problems. Counting each cleaned line inflated "
                 "basket totals. The corrected count uses each member and date once. The graph omitted "
                 "items from single-item baskets, so node creation now precedes pair counting. Verification used "
-                "unittest (Croft, 2026c; Python Software Foundation, n.d.). All 34 tests passed, "
-                "including 12 local and 22 integration tests (Figure A6 and Figure A7). Integration used isolated "
-                "PostgreSQL 17.11 and covered sign-in, filters, CRUD, import, graph output and upgrades. "
-                "A separate check confirmed the hosted Supabase upgrade to 0003 preserved row counts "
-                "for the existing tables. PostgreSQL initially rejected purchase creation because the lookup "
+                "unittest (Croft, 2026c; Python Software Foundation, n.d.). All 38 tests passed, "
+                "including 12 local and 26 integration tests (Figure A6 and Figure A7). Isolated PostgreSQL 17.11 "
+                "tests covered authentication, CRUD, recommendations, list-role isolation and migration. "
+                "PostgreSQL initially rejected purchase creation because the lookup "
                 "compared a text column with a date. Using the same ISO date string for lookup and "
                 "insertion fixed the mismatch. The create form now retains its reference across the "
                 "server request so it can reset and refresh the list after a save. Sign-in buttons "
@@ -394,7 +394,7 @@ def build_report() -> int:
             ),
         ),
         (
-            "8. Technology choices and AI use",
+            "8. External Tools, Libraries, and AI Use",
             (
                 "The application uses FastAPI for the web service and authentication (FastAPI, n.d.-b), SQLAlchemy "
                 "for the database (SQLAlchemy, n.d.-b), Alembic for migrations (Alembic, n.d.) "
@@ -417,7 +417,7 @@ def build_report() -> int:
             ),
         ),
         (
-            "9. Critical reflection and priorities",
+            "9. Critical Reflection and Future Improvements",
             (
                 "Role separation protects the shared dataset from edits by analysts. A larger deployment "
                 "could separate dataset editors from account moderators and require an additional factor "
@@ -427,6 +427,8 @@ def build_report() -> int:
                 "convention. The graph rebuilds on every lookup, which reflects edits immediately "
                 "but repeats the database read and pair counts. Before caching, measure response "
                 "times at different basket volumes and verify invalidation after import and CRUD. "
+                "Administrator review gives staff a way to resolve disputes but exposes list discussions to "
+                "administrators. A larger deployment could log review access and define comment retention. "
                 "For recommendation ranking, the tested popularity baseline is the stronger starting "
                 "point. Compare any alternative with that baseline on later dates and report results "
                 "for common and rare items separately. Receipt identifiers would improve both "
@@ -531,7 +533,7 @@ def build_report() -> int:
                 "the student to critically evaluate and modify AI-generated material used in the "
                 "submission (University of Warwick, n.d.-e). OpenAI Codex assisted with report drafting "
                 "and revision, literature and citation checks, the grouped evaluation script, integration "
-                "tests, the PostgreSQL date fix, account settings, role controls and admin summaries, and capture of "
+                "tests, the PostgreSQL date fix, account controls, shared task design and code, and capture of "
                 "the test and dashboard outputs. Earlier "
                 "project disclosure records GitHub Copilot assistance with design and selected code. "
                 "Appendix C identifies the files and evidence used to verify these contributions. "
@@ -707,7 +709,8 @@ def build_report() -> int:
         "using the supplied coursework data. Figures A6–A9 show captured verification output "
         "from the local Python and PostgreSQL runs. Figures A10–A12 show the account workflow "
         "using synthetic test profiles. Figures A13 and A14 document the database schema and runtime flow. "
-        "Figure A15 shows a private dataset with synthetic basket records."
+        "Figure A15 shows a private dataset. Figures A16 and A17 show synthetic team tasks and "
+        "comments. Figure A18 documents the collaboration tables."
     )
     figures = [
         ("architecture_schema.png", "Figure A1. Application architecture and relational schema."),
@@ -716,7 +719,7 @@ def build_report() -> int:
         ("relationships.png", "Figure A4. Co-purchase rankings and item suggestions."),
         ("management.png", "Figure A5. Administrator controls for adding, updating and deleting shared basket items."),
         ("unit_tests.png", "Figure A6. Output from 12 passing local tests."),
-        ("integration_tests.png", "Figure A7. Output from 22 passing PostgreSQL integration tests."),
+        ("integration_tests.png", "Figure A7. Output from 26 passing PostgreSQL integration tests."),
         ("http_validation.png", "Figure A8. HTTP error responses and unchanged basket summary."),
         ("sql_parameter_binding.png", "Figure A9. PostgreSQL parameter binding and query allowlisting."),
         ("admin_accounts.png", "Figure A10. Administrator account list, moderation, role controls and filtered audit history."),
@@ -724,14 +727,14 @@ def build_report() -> int:
         ("user_guide.png", "Figure A12. In-app guidance for analysts."),
     ]
     for index, (filename, caption) in enumerate(figures):
-        if index in {2, 4, 6, 8, 10}:
+        if index in {2, 4, 6, 7, 9, 11}:
             document.add_page_break()
-        add_figure(document, filename, caption)
+        add_figure(document, filename, caption, max_height=6.6 if index == 6 else 4.0)
     document.add_page_break()
-    document.add_heading("A.1 Database schema", level=2)
-    document.add_paragraph("Column types and constraints were checked against isolated PostgreSQL after migration 0003.")
+    document.add_heading("A.1 Basket and account schema", level=2)
+    document.add_paragraph("The seven basket and account tables were in place at revision 0003. Figure A18 covers the tables added in revision 0004.")
     add_figure(document, "database_schema.png",
-               "Figure A13. PostgreSQL column types, keys and table relationships.", max_height=6.8)
+               "Figure A13. PostgreSQL column types, keys and relationships for baskets and accounts.", max_height=6.8)
     document.add_page_break()
     document.add_heading("A.2 Program flow", level=2)
     add_figure(document, "program_flow.png",
@@ -741,6 +744,16 @@ def build_report() -> int:
     add_figure(document, "private_dataset.png",
                "Figure A15. Create or replace an analyst’s CSV, read its preview, export it, or remove it.",
                max_height=6.8)
+    document.add_page_break()
+    document.add_heading("A.4 Collaboration workflow", level=2)
+    add_figure(document, "team_tasks.png",
+               "Figure A16. List owner view with viewer and editor access, task assignment and filter controls.", max_height=5.3)
+    document.add_page_break()
+    add_figure(document, "task_thread.png",
+               "Figure A17. Task thread showing collaborator mentions and administrator feedback.", max_height=6.2)
+    document.add_page_break()
+    add_figure(document, "collaboration_schema.png",
+               "Figure A18. Datatypes and keys for task lists, memberships, assignments and comments.", max_height=6.8)
 
     document.add_page_break()
     document.add_heading("Appendix B. Recommendation evaluation", level=1)
@@ -816,10 +829,12 @@ def build_report() -> int:
     )
     document.add_heading("C.4 Functional verification", level=2)
     document.add_paragraph(
-        "Five fresh unittest runs each passed 34 tests, including 22 against disposable PostgreSQL. "
-        "A Chromium run checked sign-in and sign-out, sample import, charts, filters, pagination, "
+        "Five fresh suite runs each passed 38 tests, including 26 against disposable PostgreSQL. "
+        "An earlier Chromium run checked sign-in and sign-out, sample import, charts, filters, pagination, "
         "CSV export, query examples, recommendations, shared basket CRUD, private dataset CRUD and "
-        "isolation, account moderation, audit filters, the guide and password change."
+        "isolation, account moderation, audit filters, the guide and password change. "
+        "The collaboration run tested owner invitations, editor filters and updates, mentions, administrator "
+        "review, viewer restrictions and removal of access."
     )
 
     document.add_page_break()
@@ -834,6 +849,8 @@ def build_report() -> int:
              "Page structure, styles and browser code. The dashboard calls the FastAPI routes."],
             ["API and accounts", "basket_app/ (api.py, auth.py, personal_data.py, schemas.py, security.py, admin_setup.py)",
              "Analytics, shared baskets and private datasets, validation, passwords, sessions and administrator setup."],
+            ["Team tasks", "basket_app/tasks.py, basket_app/task_service.py, frontend/static/tasks.js",
+             "Task routes, list permissions, assignment and comments."],
             ["Database", "basket_app/database.py, models.py, repositories.py, migrations/, alembic.ini",
              "Database sessions, relational models, queries and versioned schema changes."],
             ["Cleaning and ranking", "basket_app/pipeline.py, basket_app/analytics.py, export_cleaned_data.py",
@@ -869,6 +886,10 @@ def build_report() -> int:
              "Users see their own profile. Admins list accounts.",
              "Users change their own password. Admins manage account access and roles.",
              "Blocking retains the account and audit history (Figures A10 and A11)."],
+            ["Team tasks", "Signed-in users create lists. Owners and editors add tasks.",
+             "Owners, invited members and admin reviewers see list tasks and comments.",
+             "Owners and editors edit tasks and assign active members. Owners manage access.",
+             "Owners and editors delete tasks and their comments (Figure A16)."],
         ],
         [],
     )
@@ -876,6 +897,11 @@ def build_report() -> int:
         "Private CSV access uses the authenticated account ID, including for administrators. "
         "Set ALLOW_REGISTRATION=false and restart FastAPI to close public sign-up. "
         "Existing users can still sign in and use their assigned permissions."
+    )
+    document.add_paragraph(
+        "Owners, editors and admin reviewers can post task comments. Viewer access is read-only. "
+        "Mentions appear in the thread (Figure A17). Removing a member clears their assignments while "
+        "preserving their authored tasks and comments. List permissions do not confer access to private CSVs."
     )
 
     word_count = sum(len(re.findall(r"\b[\w'-]+\b", text)) for text in main_text)

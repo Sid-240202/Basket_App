@@ -121,6 +121,25 @@ class SupabaseMigrationTests(unittest.TestCase):
             self.assertEqual(connection.scalar(text("SELECT reason FROM account_audit_events")), "existing event")
             self.assertEqual(connection.scalar(text("SELECT count(*) FROM private_datasets")), 0)
 
+    def test_shared_tasks_upgrade_preserves_private_dataset_and_enables_rls(self) -> None:
+        reset_test_database(self.engine, self.base, create_schema=False)
+        command.upgrade(Config(str(PROJECT_ROOT / "alembic.ini")), "0003_private_datasets")
+        with self.engine.begin() as connection:
+            connection.exec_driver_sql(
+                "INSERT INTO users (username,email,password_hash) VALUES ('legacy', 'legacy@example.com', 'fixture')"
+            )
+            connection.exec_driver_sql(
+                "INSERT INTO private_datasets (user_id,rows,source_rows,rejected_rows,repeated_rows,updated_at) "
+                "SELECT id,'[]',1,0,0,now() FROM users"
+            )
+        self._upgrade()
+        with self.engine.connect() as connection:
+            self.assertEqual(connection.scalar(text("SELECT source_rows FROM private_datasets")), 1)
+            protected = set(connection.scalars(text(
+                "SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relrowsecurity"
+            )))
+            self.assertTrue({"task_lists", "task_list_members", "todos", "todo_comments"} <= protected)
+
 
 SupabaseMigrationTests = unittest.skipUnless(
     os.getenv("SUPABASE_TEST_DB_URL"),

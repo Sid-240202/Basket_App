@@ -19,6 +19,7 @@ const pageNames = {
   explore: "Explore data",
   relationships: "Item relationships",
   private: "My dataset",
+  tasks: "Team tasks",
   manage: "Manage baskets",
   settings: "Settings",
   admin: "Admin accounts",
@@ -90,6 +91,7 @@ function endSession(message = "") {
   document.querySelector("#private-upload").reset();
   renderPrivateDataset(null);
   setText("#private-status", "");
+  resetTaskWorkspace();
   showAuth();
   switchAuth("login");
   setAuthMessage(message, false);
@@ -144,6 +146,7 @@ function setView(view) {
   if (view === "explore") loadRecords();
   if (view === "relationships") loadRelationships();
   if (view === "private") loadPrivateDataset();
+  if (view === "tasks") loadTaskLists();
   if (view === "manage") loadManageRecords();
   if (view === "admin") {
     loadAccounts();

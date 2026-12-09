@@ -239,6 +239,26 @@ td:first-child { color: #3e4c44; font-weight: 600; }
 .stacked-form { display: grid; gap: 14px; margin-top: 20px; }
 .stacked-form input { width: 100%; padding: 11px; font-size: 10px; }
 .stacked-form .button { margin-top: 3px; }
+.task-layout { grid-template-columns: minmax(220px, .65fr) minmax(0, 1.35fr); align-items: start; }
+.task-layout h3 { margin: 18px 0 6px; }
+.task-list-picker { display: grid; gap: 6px; margin: 14px 0; }
+.task-list-picker label { font-size: 12px; font-weight: 700; }
+.task-layout select, .task-layout .task-title-input, #task-thread textarea {
+  width: 100%; min-width: 0; padding: 8px; border: 1px solid #dce5df; border-radius: 8px; color: var(--ink); background: white;
+}
+.task-members, .task-comments { list-style: none; padding: 0; }
+.task-members li, .task-item { border-bottom: 1px solid #e3e7e2; padding: 9px 0; }
+.task-members li, .task-thread-heading, .task-item-actions { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.task-item p, .task-comments p { overflow-wrap: anywhere; }
+.task-item-actions { justify-content: flex-start; }
+.task-edit { display: grid; gap: 8px; margin-top: 8px; }
+.task-edit > label { display: grid; gap: 4px; }
+.task-edit .task-completed { display: flex; align-items: center; }
+.task-thread-heading h2 { overflow-wrap: anywhere; }
+.task-comments { max-height: 42vh; overflow-y: auto; }
+.task-comments li { padding: 8px 0; border-bottom: 1px solid #e3e7e2; }
+.task-comments p { white-space: pre-wrap; }
+.task-mention { color: #245449; font-weight: 700; }
 .manage-filters { display: flex; gap: 7px; margin-top: 17px; }
 .manage-filters input { width: min(37%, 180px); padding: 9px 10px; font-size: 9px; }
 .manage-records { display: grid; gap: 8px; max-height: 420px; margin-top: 14px; overflow-y: auto; }

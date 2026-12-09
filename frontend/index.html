@@ -71,6 +71,7 @@
           <button class="nav-link" data-view="explore"><span class="nav-icon">⌕</span> Explore data</button>
           <button class="nav-link" data-view="relationships"><span class="nav-icon">⌘</span> Item relationships</button>
           <button class="nav-link" data-view="private">My dataset</button>
+          <button class="nav-link" data-view="tasks">Team tasks</button>
           <button class="nav-link is-hidden" data-admin-only data-view="manage"><span class="nav-icon">＋</span> Manage baskets</button>
           <button class="nav-link is-hidden" data-admin-only data-view="admin">Admin accounts</button>
           <button class="nav-link" data-view="settings">Settings</button>
@@ -195,6 +196,8 @@
               </ol>
               <h2>Interpret the results</h2>
               <p>Item occurrences count purchased units. Basket counts group records by member and date. Co-purchase counts describe observed patterns. Use them to form questions and compare them with overall popularity before drawing conclusions.</p>
+              <h2>Coordinate a data review</h2>
+              <p>In Team tasks, create a list and invite people by registered username. Viewers can read. Editors can manage tasks and comment. Administrators can review lists and post feedback. Use @username in a comment to mention a list member.</p>
               <h2>Secure your account</h2>
               <p>Open Settings to change your password. If you suspect someone accessed your account, change your password and contact a workspace administrator.</p>
               <h2>What each role can do</h2>
@@ -249,6 +252,68 @@
             </div>
           </section>
 
+          <section class="page-view is-hidden" data-page="tasks">
+            <div class="page-heading"><h1>Team tasks</h1></div>
+            <div class="manage-grid task-layout">
+              <aside class="panel account-panel">
+                <h2>Task lists</h2>
+                <form id="task-list-create" class="stacked-form">
+                  <label>New list name<input name="name" maxlength="100" required placeholder="e.g. Basket data review"></label>
+                  <button class="button button-dark" type="submit">Create list</button>
+                </form>
+                <div class="task-list-picker">
+                  <label for="task-list-select">Open a list</label>
+                  <select id="task-list-select"></select>
+                </div>
+                <p id="task-workspace-status" role="status"></p>
+                <div id="task-members-panel" class="is-hidden">
+                  <h3>List members</h3>
+                  <ul id="task-members" class="task-members"></ul>
+                  <form id="task-invite" class="stacked-form is-hidden">
+                    <label>Registered username<input name="username" minlength="3" maxlength="64" pattern="[A-Za-z0-9_\-]+" required></label>
+                    <label>Access<select name="role"><option value="viewer">Viewer</option><option value="editor">Editor</option></select></label>
+                    <button type="submit" class="button button-outline">Invite or update access</button>
+                  </form>
+                </div>
+              </aside>
+              <article id="task-list-detail" class="panel account-panel is-hidden">
+                <h2 id="task-list-title"></h2>
+                <p id="task-list-role"></p>
+                <form id="task-create" class="audit-filters is-hidden">
+                  <label>Task title<input name="title" maxlength="160" required></label>
+                  <label>Assignee<select name="assignee_id"></select></label>
+                  <button class="button button-dark" type="submit">Add task</button>
+                </form>
+                <div class="task-list-picker">
+                  <label for="task-scope">Show</label>
+                  <select id="task-scope">
+                    <option value="all">All tasks</option>
+                    <option value="assigned">Assigned to me</option>
+                    <option value="created">Created by me</option>
+                  </select>
+                </div>
+                <div id="task-items"></div>
+                <div class="pagination"><span id="task-page" role="status"></span><div>
+                  <button id="task-prev" class="button button-outline button-small" type="button">Previous</button>
+                  <button id="task-next" class="button button-outline button-small" type="button">Next</button>
+                </div></div>
+              </article>
+            </div>
+            <dialog id="task-thread" class="account-dialog" aria-labelledby="task-thread-title">
+              <div class="task-thread-heading">
+                <h2 id="task-thread-title"></h2>
+                <button id="task-thread-close" class="button button-outline button-small" type="button">Close</button>
+              </div>
+              <ol id="task-comments" class="task-comments"></ol>
+              <button id="task-older" class="button button-outline button-small is-hidden" type="button">Show earlier comments</button>
+              <form id="task-comment-form" class="stacked-form is-hidden">
+                <label>Comment<textarea name="body" maxlength="1000" rows="3" placeholder="Use @username to mention a list member" required></textarea></label>
+                <button type="submit" class="button button-dark">Post comment</button>
+              </form>
+              <p id="task-thread-status" role="status"></p>
+            </dialog>
+          </section>
+
           <section class="page-view is-hidden" data-page="admin">
             <div class="page-heading"><h1>Admin accounts</h1></div>
             <div class="account-overview" aria-label="Account overview">
@@ -295,6 +360,7 @@
       </main>
       <div id="toast" class="toast" role="status"></div>
     </div>
+    <script src="/static/tasks.js" defer></script>
     <script src="/static/app.js" defer></script>
   </body>
 </html>

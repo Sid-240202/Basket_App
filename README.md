@@ -56,8 +56,10 @@ adding policies for browser clients. Use the FastAPI routes from the dashboard.
 | Overview, item ranking, filtered records, co-purchases, CSV export | Yes | Yes |
 | Personal profile, password change and User guide | Yes | Yes |
 | Upload, view, replace, export or remove your own private CSV | Yes | Yes |
+| Create team task lists and collaborate by invitation | Yes | Yes |
 | Shared dataset import and basket edits | | Yes |
 | Account search, analyst blocking, role changes, session revocation and audit history | | Yes |
+| Review team task lists and post feedback | | Yes |
 
 Administrators can load the supplied CSV with **Load sample dataset** or
 **Refresh dataset**. Re-import replaces the shared basket data. In **Admin
@@ -89,6 +91,26 @@ derives ownership from the authenticated account, including for administrators.
 Migration `0003_private_datasets` creates the private dataset table with row-level
 security and expands the audit log. Apply `alembic upgrade head` before starting
 the updated app. Existing accounts, baskets and audit events carry over.
+
+### Coordinate work with Team tasks
+
+Create a named list, such as **Basket data review**, and invite an active account
+by its exact username. Grant **Viewer** for read access or **Editor** for task
+creation, editing, deletion and commenting. The list owner can change
+permissions or remove access. Removing a member clears their assignments and
+retains their authored tasks and comments.
+
+Assign a task to an active list member, then use **Assigned to me** or
+**Created by me** to filter the list. Open **Comments** to read the activity
+thread. Type `@username` to mention an active list member in a comment. Mentions
+appear in the thread. Administrators can review all lists and add feedback
+under the **Admin reviewer** role. List permissions apply in the API service
+and in the browser.
+
+Migration `0004_shared_tasks` adds the list, membership, task and comment
+tables with row-level security. Apply `alembic upgrade head` to an existing
+database before starting the updated app. Team tasks use their own tables
+in the same Supabase database.
 
 ### Configuration and secrets
 
@@ -139,8 +161,10 @@ Alembic migrations. Integration tests recreate the application tables. Set
 `SUPABASE_TEST_DB_URL` only to a disposable local PostgreSQL database or a
 separate Supabase test project. The integration tests are skipped if it is unset.
 
-Five fresh suite runs each passed 34 tests, including 12 local tests and 22
-integration tests against isolated PostgreSQL 17.11.
+Five fresh suite runs each passed 38 tests, including 12 local tests and 26
+integration tests against isolated PostgreSQL 17.11. Collaboration tests
+cover invitation, role changes and removal, assignment filters, comments,
+mentions, administrator review and isolation between lists.
 The 10-fold evaluation groups baskets
 by member and rebuilds the graph and popularity baseline for each training
 split. Mean Hit@5 was **35.80% for the graph** and **37.52% for the baseline**.
@@ -149,7 +173,7 @@ The five-fold run writes `data/recommendation_cross_validation_5_fold.csv`.
 
 ## Report and deliverables
 
-- `PAI_Basket_Analytics_Report.docx` contains the project report. Its appendices
+- [PAI_Basket_Analytics_Report.docx](PAI_Basket_Analytics_Report.docx) contains the project report. Its appendices
   contain labelled figures, test and security evidence, and fold-by-fold results.
 - `screenshots/` contains the original figure assets and captured test output.
 - `migrations/` contains the database schema and Alembic migration.

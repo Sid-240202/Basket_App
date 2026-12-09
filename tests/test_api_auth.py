@@ -65,6 +65,103 @@ class AuthenticationApiTests(unittest.TestCase):
                 conn.execute(text("UPDATE users SET role = 'admin' WHERE id = :id"), {"id": account_id})
         return account_id, self._login(username)
 
+    def _team_list(self, headers, name="Basket review"):
+        response = self.client.post("/api/task-lists", json={"name": name}, headers=headers)
+        self.assertEqual(response.status_code, 201)
+        return f"/api/task-lists/{response.json()['id']}"
+
+    def test_list_visibility_and_membership_roles(self):
+        _, owner = self._account("list_owner")
+        editor_id, collaborator = self._account("collaborator")
+        _, outsider = self._account("outsider")
+        path = self._team_list(owner)
+        self.assertEqual(self.client.get(path).status_code, 401)
+        self.assertEqual(self.client.get("/api/task-lists", headers=outsider).json(), [])
+        self.assertEqual(self.client.get(path, headers=outsider).status_code, 404)
+        invite = {"username": "COLLABORATOR", "role": "viewer"}
+        self.assertEqual(self.client.put(f"{path}/members", json=invite, headers=owner).status_code, 204)
+        viewer_lists = self.client.get("/api/task-lists", headers=collaborator).json()
+        self.assertEqual([item["role"] for item in viewer_lists], ["viewer"])
+        self.assertEqual(self.client.post(f"{path}/tasks", json={"title": "Check dates"}, headers=collaborator).status_code, 403)
+        self.assertEqual(self.client.put(f"{path}/members", json=invite, headers=collaborator).status_code, 403)
+        invite["role"] = "editor"
+        self.assertEqual(self.client.put(f"{path}/members", json=invite, headers=owner).status_code, 204)
+        result = self.client.post(f"{path}/tasks", json={
+            "title": "Check dates", "assignee_id": editor_id,
+        }, headers=collaborator)
+        self.assertEqual(result.status_code, 201)
+        self.assertEqual(self.client.delete(f"{path}/members/{editor_id}", headers=owner).status_code, 204)
+        self.assertEqual(self.client.get(path, headers=collaborator).status_code, 404)
+        remaining = self.client.get(path, headers=owner).json()["tasks"][0]
+        self.assertIsNone(remaining["assignee_id"])
+        self.assertEqual(remaining["creator"], "collaborator")
+
+    def test_assignment_filters_and_task_isolation(self):
+        owner_id, owner = self._account("team_owner")
+        editor_id, editor = self._account("team_editor")
+        outsider_id, _ = self._account("outside_team")
+        path = self._team_list(owner)
+        another = self._team_list(owner, "Separate list")
+        self.assertEqual(self.client.put(f"{path}/members", headers=owner, json={
+            "username": "team_editor", "role": "editor",
+        }).status_code, 204)
+        self.assertEqual(self.client.post(f"{path}/tasks", headers=owner, json={
+            "title": "Invalid", "assignee_id": outsider_id,
+        }).status_code, 422)
+        first = self.client.post(f"{path}/tasks", headers=owner, json={
+            "title": "Clean", "assignee_id": editor_id,
+        }).json()["id"]
+        second = self.client.post(f"{path}/tasks", headers=editor, json={
+            "title": "Review", "assignee_id": owner_id,
+        }).json()["id"]
+        def task_ids(scope):
+            response = self.client.get(f"{path}?scope={scope}", headers=editor)
+            return [task["id"] for task in response.json()["tasks"]]
+        self.assertEqual(task_ids("assigned"), [first])
+        self.assertEqual(task_ids("created"), [second])
+        self.assertEqual(task_ids("all"), [second, first])
+        self.assertTrue(self.client.get(f"{path}?limit=1", headers=editor).json()["has_more"])
+        self.assertEqual(self.client.put(f"{another}/tasks/{first}", headers=owner, json={"title": "Wrong list"}).status_code, 404)
+        self.assertEqual(self.client.get(f"{another}/tasks/{first}/comments", headers=owner).status_code, 404)
+        self.assertEqual(self.client.put(f"{path}/tasks/{first}", headers=editor, json={
+            "title": "Clean done", "assignee_id": editor_id, "completed": True,
+        }).status_code, 200)
+        self.assertTrue(self.client.get(path, headers=owner).json()["tasks"][1]["completed"])
+
+    def test_comment_thread_mentions_and_admin_review_permissions(self):
+        _, owner = self._account("comment_owner")
+        _, editor = self._account("comment_editor")
+        _, viewer = self._account("comment_viewer")
+        _, admin = self._account("task_reviewer", admin=True)
+        path = self._team_list(owner)
+        for username, role in (("comment_editor", "editor"), ("comment_viewer", "viewer")):
+            self.assertEqual(self.client.put(f"{path}/members", headers=owner, json={
+                "username": username, "role": role,
+            }).status_code, 204)
+        task_id = self.client.post(f"{path}/tasks", headers=owner, json={"title": "Review cleaning"}).json()["id"]
+        task = f"{path}/tasks/{task_id}"
+        thread = f"{task}/comments"
+        self.assertEqual(self.client.get(path, headers=admin).json()["role"], "reviewer")
+        self.assertEqual(self.client.put(task, headers=admin, json={"title": "Read only"}).status_code, 403)
+        self.assertEqual(self.client.delete(task, headers=admin).status_code, 403)
+        self.assertEqual(self.client.put(f"{path}/members", headers=admin, json={
+            "username": "task_reviewer", "role": "editor",
+        }).status_code, 403)
+        self.assertEqual(self.client.post(thread, headers=viewer, json={"body": "No write access"}).status_code, 403)
+        for invalid in ("@unknown check this", " ", "broken\x00text"):
+            self.assertEqual(self.client.post(thread, headers=editor, json={"body": invalid}).status_code, 422)
+        self.assertEqual(self.client.post(thread, headers=editor, json={
+            "body": "@comment_owner Source checked. Contact notes@example.com.",
+        }).status_code, 201)
+        self.assertEqual(self.client.post(thread, headers=admin, json={
+            "body": "@comment_editor Review complete.",
+        }).status_code, 201)
+        page = self.client.get(f"{thread}?limit=1", headers=viewer).json()
+        self.assertTrue(page["has_more"])
+        self.assertEqual(page["comments"][0]["author"], "task_reviewer")
+        self.assertEqual(self.client.delete(task, headers=editor).status_code, 204)
+        self.assertEqual(self.client.get(thread, headers=owner).status_code, 404)
+
     def test_register_login_and_protected_basket_api(self) -> None:
         dashboard = self.client.get("/")
         self.assertEqual(dashboard.status_code, 200)

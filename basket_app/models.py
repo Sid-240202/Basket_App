@@ -63,6 +63,55 @@ class PrivateDataset(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class TaskList(Base):
+    __tablename__ = "task_lists"
+    __table_args__ = (Index("ix_task_lists_owner", "owner_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(100), nullable=False)
+
+
+class TaskListMember(Base):
+    __tablename__ = "task_list_members"
+    __table_args__ = (
+        CheckConstraint("role IN ('viewer', 'editor')", name="ck_task_list_members_role"),
+        Index("ix_task_list_members_user", "user_id"),
+    )
+
+    list_id: Mapped[int] = mapped_column(ForeignKey("task_lists.id", ondelete="CASCADE"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    role: Mapped[str] = mapped_column(String(10), nullable=False)
+
+
+class Todo(Base):
+    __tablename__ = "todos"
+    __table_args__ = (
+        Index("ix_todos_list", "list_id", "id"),
+        Index("ix_todos_assignee", "list_id", "assignee_id"),
+        Index("ix_todos_creator", "list_id", "creator_id"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    list_id: Mapped[int] = mapped_column(ForeignKey("task_lists.id", ondelete="CASCADE"), nullable=False)
+    creator_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    assignee_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"))
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    completed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
+class TodoComment(Base):
+    __tablename__ = "todo_comments"
+    __table_args__ = (Index("ix_todo_comments_task", "todo_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    todo_id: Mapped[int] = mapped_column(ForeignKey("todos.id", ondelete="CASCADE"), nullable=False)
+    author_id: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
+    body: Mapped[str] = mapped_column(String(1000), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+
 class Member(Base):
     __tablename__ = "members"
 
