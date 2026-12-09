@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+.envrc
+.aws/
+.venv/
+__pycache__/
+*.py[cod]
+*.pem
+*.key
+*.p12
+data/activity.log*
+.DS_Store
+~$*
