@@ -12,6 +12,7 @@ from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Mm, Pt, RGBColor
+from docx.text.paragraph import Paragraph
 
 from basket_app.analytics import ItemCooccurrenceGraph
 from basket_app.pipeline import DataCleaner, DataLoader
@@ -26,11 +27,23 @@ INK = RGBColor(32, 45, 45)
 GREEN = RGBColor(29, 78, 68)
 MUTED = RGBColor(70, 88, 86)
 MAX_MAIN_WORDS = 2800
+PAIR_QUERY = (
+    "SELECT LEAST(i1.item_name, i2.item_name) AS item_a,\n"
+    "       GREATEST(i1.item_name, i2.item_name) AS item_b,\n"
+    "       COUNT(DISTINCT b1.transaction_id) AS baskets_together\n"
+    "FROM basket_items b1 JOIN basket_items b2\n"
+    "  ON b1.transaction_id = b2.transaction_id AND b1.item_id < b2.item_id\n"
+    "JOIN items i1 ON i1.item_id = b1.item_id\n"
+    "JOIN items i2 ON i2.item_id = b2.item_id\n"
+    "GROUP BY i1.item_id, i2.item_id\n"
+    "ORDER BY baskets_together DESC, item_a, item_b LIMIT 1;"
+)
 
 
-def add_paragraph(document: DocumentType, text: str, main_text: list[str]) -> None:
-    document.add_paragraph(text)
+def add_paragraph(document: DocumentType, text: str, main_text: list[str]) -> Paragraph:
+    paragraph = document.add_paragraph(text)
     main_text.append(text)
+    return paragraph
 
 
 def add_table(
@@ -137,7 +150,8 @@ def build_report() -> int:
     graph_rates = [fold.graph_rate for fold in folds]
     baseline_rates = [fold.baseline_rate for fold in folds]
     graph_mean, baseline_mean = mean(graph_rates), mean(baseline_rates)
-    graph_wins = sum(fold.graph_rate > fold.baseline_rate for fold in folds)
+    baseline_wins = sum(fold.baseline_rate > fold.graph_rate for fold in folds)
+    baseline_lead = f"all {FOLDS}" if baseline_wins == FOLDS else f"{baseline_wins} of {FOLDS}"
 
     document = create_document()
     document.core_properties.author = ""
@@ -188,7 +202,7 @@ def build_report() -> int:
     main_text.append(subtitle.text)
     for text in (
         "WM9QF-15 Programming for Artificial Intelligence",
-        "Individual reflective report · 9 December 2026",
+        "Individual reflective report · 14 December 2026",
     ):
         paragraph = document.add_paragraph(text)
         main_text.append(text)
@@ -220,10 +234,12 @@ def build_report() -> int:
     )
     add_paragraph(
         document,
-        f"In testing, a list of popular products matched an item in a shopper's basket "
-        f"{baseline_mean:.2%} of the time, compared with {graph_mean:.2%} for the method based on "
-        "products bought together. Popularity is the stronger starting point for suggestions on this "
-        "dataset. Product pairings are still useful for deciding what to investigate in a store trial.",
+        f"The popularity baseline averaged {baseline_mean:.2%} Hit@5, compared with {graph_mean:.2%} "
+        f"for the product graph. Hit@5 checks whether one of five suggestions matched another item in "
+        f"the basket. Popularity led in {baseline_lead} tests on separate groups of shoppers. Staples "
+        "such as whole milk appear in many baskets, so high pair counts can reflect everyday popularity. "
+        "The results favour popularity for a recommendation pilot and pair counts for investigating "
+        "possible merchandising trials.",
         main_text,
     )
 
@@ -231,7 +247,8 @@ def build_report() -> int:
         (
             "1. Project Overview",
             (
-                "The project turns a spreadsheet of member numbers, dates and item names into a dashboard "
+                "Basketly is the implementation of the Supermarket Basket Data Management and AI-Ready "
+                "Analytics System. It turns a spreadsheet of member numbers, dates and item names into a dashboard "
                 "that supermarket staff can use to explore purchasing behaviour. A category manager can "
                 "look up a product, see how often it appears and check which other products appear in the "
                 "same baskets. An analyst can export the relevant records for a stock or merchandising review. "
@@ -245,20 +262,34 @@ def build_report() -> int:
                 "the evidence behind their decisions. The coursework also requires a database, controlled "
                 "record changes and an algorithm to identify related products (University of Warwick, n.d.-c). "
                 "Analysts can explore and export the shared data. Administrators can correct records and manage "
-                "permissions. The dashboard lists only one page of matching records at a time so staff can "
-                "work with large result sets without loading every row in the browser."
+                "permissions. Pagination keeps large result sets manageable in the browser."
             ),
         ),
         (
             "3. Software Design and Implementation",
             (
-                "Basketly checks incoming purchase records before saving them. It keeps data checks, record "
-                "management and product analysis in separate parts so that a change to a chart or ranking "
-                "rule is easier to test (Kayhani, 2026). Figure A1 shows how those parts connect, and Figure A14 "
-                "follows a request from sign-in to the dashboard. Appendix D maps the design to the project files. "
-                "Team tasks gives staff a place to assign follow-up work, share access with viewers or editors, "
-                "and discuss findings (Figure A16 and Figure A17). Appendix E shows who can create, review, "
-                "change or remove different records."
+                "The application separates file handling, validation, persistence, analysis and access control "
+                "(Kayhani, 2026). On import, DataLoader checks that the three required columns exist and reads "
+                "the rows. DataCleaner checks member numbers and dates, normalises product names, and returns "
+                "cleaned basket lines with counts of rejected and repeated rows. DataExporter writes those "
+                "lines to CSV. Because cleaning and export operate on their inputs independently of the web "
+                "server, the same classes can be tested with a small file or used from the command line."
+            ),
+            (
+                "BasketRepository follows the repository pattern. It takes a database session and exposes "
+                "operations such as replacing the dataset, filtering records and changing quantities. This "
+                "keeps SQLAlchemy queries out of the browser and keeps storage details behind methods the API "
+                "can call. UserRepository handles account lookups and changes. ItemCooccurrenceGraph encapsulates "
+                "how product pairs are counted and ranked. The recommendation route calls its ranking method, "
+                "so the underlying representation can change without changing what the dashboard receives."
+            ),
+            (
+                "FastAPI receives requests from the browser and passes validated inputs to the relevant class "
+                "(Figure A1 and Figure A14). ActivityLogger records operational events, while TaskService "
+                "checks list permissions before staff can assign follow-up work or comment (Figure A16 and "
+                "Figure A17). Appendix D maps the source files and Appendix E lists permissions. "
+                "Separating BasketRepository's write operations from reporting queries would make future "
+                "analytics changes easier to test in isolation."
             ),
         ),
         (
@@ -276,29 +307,59 @@ def build_report() -> int:
                 f"use each product type once per basket."
             ),
             (
-                "The database keeps one line per product within each basket and stores the number of units "
-                "on that line. Staff can count the total units recorded or the baskets that contained "
-                "a product (Croft, 2026b). Figure A13 shows how "
-                "purchase and account records are stored. Figure A18 shows where team tasks and comments "
-                "are kept. Checks on the hosted database confirmed that the collaboration update preserved "
-                "the row counts in the existing tables."
+                "The database distinguishes units purchased from baskets containing a product "
+                "(Croft, 2026b). Figure A13 shows the purchase and account tables. Figure A18 shows "
+                "the collaboration tables. The hosted upgrade preserved the existing row counts."
+            ),
+            (
+                "In PostgreSQL, members.member_number, items.item_id and transactions.transaction_id are "
+                "primary keys. A primary key identifies one row. The foreign key transactions.member_number "
+                "links a basket to its member, and the unique pair (member_number, purchase_date) enforces "
+                "one recorded basket per member per day. The composite primary key "
+                "(transaction_id, item_id) in basket_items links each line back to transactions and items "
+                "through two foreign keys. It prevents the same product from being stored on multiple lines "
+                "in one basket. A check constraint keeps quantity positive."
+            ),
+            (
+                "Separate indexes on transactions.member_number and transactions.purchase_date support member "
+                "and date filters. An index on basket_items.item_id supports item joins. The users table uses "
+                "id as its primary key and enforces unique usernames and emails. account_audit_events refers "
+                "to users for moderation history, and private_datasets uses user_id as both its key and "
+                "its link to the owner. Collaboration has separate tables for lists, their members, tasks "
+                "and comments, so these records stay outside the purchase analysis."
             ),
         ),
         (
             "5. Data Structures and Algorithms",
             (
-                "Basketly builds a product relationship map called a graph. Each product appears once on "
-                "the map, and every connection records how many baskets contained both products. If someone "
-                "bought two cartons of milk and one loaf of bread in the same basket, the basket counts once "
-                "towards the milk and bread pairing. Staff can see exactly why a pair ranks highly."
+                "Basketly builds a product relationship map called a graph. Each product appears once, "
+                "and each connection counts the baskets containing both products. This gives staff a "
+                "clear reason why a pair ranks highly."
             ),
             (
-                f"The map stores {graph_edge_count:,} of {possible_graph_edges:,} possible connections "
-                f"and gives direct access to a product's known partners. For example, whole milk appears "
-                f"with {milk_partner} in {milk_pair_count:,} baskets. "
-                "The app ranks these partners by shared baskets and uses alphabetical order to break ties. "
-                "A separate database query reproduced the most frequent pair. Appendix C explains the "
-                "algorithm and its performance trade-offs (Croft, 2026a)."
+                f"The adjacency list maps each product to a dictionary of its neighbours and shared-basket "
+                f"counts. It stores {graph_edge_count:,} of {possible_graph_edges:,} possible connections. "
+                f"Take a basket containing whole milk, {milk_partner} and rolls/buns. The algorithm "
+                "increments the milk–vegetables, milk–rolls and vegetables–rolls connections by one each. "
+                f"Across the dataset, whole milk and {milk_partner} share {milk_pair_count:,} baskets. "
+                "The query in Section 4 independently reproduces that pair. The recommendation method "
+                "ranks these neighbours by decreasing count and uses alphabetical order to break ties."
+            ),
+            (
+                "With R input lines and k distinct products in a basket, the build scans the input and "
+                "enumerates k(k−1)/2 pairs per basket. With fixed-cost product comparisons, build time "
+                "is O(R + Σk²), summing across baskets. The graph occupies O(V + E) space for V products "
+                "and E observed pairs. This is the graph's storage cost. The source rows and grouped baskets "
+                "also take memory during construction (Croft, 2026a)."
+            ),
+            (
+                "For k suggestions from d neighbours, heapq.nsmallest selects the smallest ranking keys "
+                "in O(d log(k+1)) time when k < d. The key is the negative pair count followed by the product "
+                "name, so a smaller key means a stronger suggestion. The bounded heap keeps the worst of "
+                "the current top k at its root so the algorithm can replace it when a better partner appears. "
+                "If all neighbours are requested, Python sorts the full list in O(d log d) time. Rebuilding "
+                "the graph after reading updated records keeps the results current, at the cost of recomputing "
+                "pair counts on later requests."
             ),
         ),
         (
@@ -322,6 +383,31 @@ def build_report() -> int:
                 "everyday popularity. A merchandising team could shortlist the pair for a small trial "
                 "and measure the result before committing to a wider promotion."
             ),
+            (
+                f"For recommendations, the popularity baseline averaged {baseline_mean:.2%} Hit@5 against "
+                f"{graph_mean:.2%} for the graph and led in {baseline_lead} member-grouped folds. The result "
+                "is consistent with staples such as whole milk generating large numbers of co-purchases "
+                "because they appear in many baskets. Pair counts measure how often items appear together. "
+                "Lift would help distinguish a stronger-than-expected association from general popularity. "
+                "Section 7.3 explains how the two recommendation methods were tested."
+            ),
+            (
+                "The normalised PostgreSQL schema and cleaned_basket_items.csv provide one consistent "
+                "product line per member and date, with quantities available for analysis. A downstream "
+                "pipeline could group lines into baskets for Apriori or FP-Growth, then rank association "
+                "rules by support, confidence and lift (Apache Software Foundation, n.d.-b). The same data "
+                "could form a member–product matrix of counts or presence flags for collaborative filtering "
+                "(Apache Software Foundation, n.d.-a). The weighted product graph could also supply edges "
+                "for experiments with graph embeddings, which represent products as numerical features."
+            ),
+            (
+                "For customer segmentation, an analyst could derive days since last recorded purchase, "
+                "number of baskets, typical basket size and product mix. These support a recency and "
+                "frequency analysis. A full recency–frequency–monetary (RFM) model would need prices or "
+                "spend data. An intelligent dashboard could flag changes in these measures for staff to "
+                "review. Such experiments should divide members or time periods before building features "
+                "so evaluation data cannot inform the trained model."
+            ),
         ),
         (
             "7. Testing and Debugging",
@@ -340,6 +426,27 @@ def build_report() -> int:
         main_text.append(heading)
         for paragraph in paragraphs:
             add_paragraph(document, paragraph, main_text)
+        if heading.startswith("4."):
+            example = "SQL example. Most frequently co-purchased products"
+            document.add_heading(example, level=2)
+            main_text.append(example)
+            query = add_paragraph(document, PAIR_QUERY, main_text)
+            query.paragraph_format.keep_together = True
+            query.paragraph_format.keep_with_next = True
+            for run in query.runs:
+                run.font.name = "Courier New"
+                run.font.size = Pt(9)
+            add_table(
+                document, ["item_a", "item_b", "baskets_together"],
+                [[pair_left, pair_right, str(pair_baskets)]], main_text,
+            )
+            add_paragraph(
+                document,
+                "The query joins basket lines from the same transaction. The item ID comparison counts "
+                "each product pair once per basket. Counting distinct transactions means the result is "
+                "the number of baskets containing both products, even when a shopper bought multiple units.",
+                main_text,
+            )
 
     validation_sections = [
         (
@@ -364,9 +471,11 @@ def build_report() -> int:
             f"suggestions matched another product in that basket. The test held shoppers' data apart so "
             f"both methods were assessed on shoppers they had not seen. Across {FOLDS} rounds, the "
             f"popular-products list matched {baseline_mean:.2%} of the time, compared with {graph_mean:.2%} "
-            f"for the product-pair method. A {((baseline_mean - graph_mean) * 100):.2f}-percentage-point "
-            f"advantage makes popularity the stronger starting point on this data. A separate five-round "
-            f"check reached the same conclusion. Appendix B shows how the scores varied across rounds.",
+            f"for the product-pair method. The baseline led in {baseline_lead} folds, with a mean advantage of "
+            f"{((baseline_mean - graph_mean) * 100):.2f} percentage points. Frequent staples such as whole "
+            "milk can dominate raw pair counts. The test compared ranking methods without isolating the "
+            "effect of any individual staple. A separate five-round check reached the same conclusion. "
+            "Appendix B shows the results for each round.",
         ),
     ]
     for subheading, detail in validation_sections:
@@ -430,6 +539,18 @@ def build_report() -> int:
             "Anon. (n.d.) Supermarket_dataset_PAI.csv [Dataset]. Supplied for WM9QF-15 "
             "Programming for Artificial Intelligence.",
             "Supermarket_dataset_PAI.csv",
+        ),
+        (
+            "Apache Software Foundation (n.d.-a) ‘Collaborative Filtering’. Apache Spark documentation. "
+            "Available from: https://spark.apache.org/docs/latest/ml-collaborative-filtering.html "
+            "(Accessed: 9 December 2026).",
+            "Collaborative Filtering",
+        ),
+        (
+            "Apache Software Foundation (n.d.-b) ‘Frequent Pattern Mining’. Apache Spark documentation. "
+            "Available from: https://spark.apache.org/docs/latest/ml-frequent-pattern-mining.html "
+            "(Accessed: 9 December 2026).",
+            "Frequent Pattern Mining",
         ),
         (
             "Croft, D. (2026a) ‘Fundamentals of Algorithms’ [Lecture slides]. WM9QF-15 "
@@ -631,7 +752,7 @@ def build_report() -> int:
     document.add_paragraph(
         f"Mean and standard deviation (percentage points). Graph {graph_mean:.2%}, "
         f"SD {stdev(graph_rates) * 100:.2f}. Popularity {baseline_mean:.2%}, "
-        f"SD {stdev(baseline_rates) * 100:.2f}. The graph led in {graph_wins} of {FOLDS} folds. "
+        f"SD {stdev(baseline_rates) * 100:.2f}. Popularity led in {baseline_lead} folds. "
         f"The evaluation scored {sum(fold.eligible_baskets for fold in folds):,} baskets and "
         f"{sum(fold.queries for fold in folds):,} queries."
     )
@@ -649,25 +770,12 @@ def build_report() -> int:
     )
 
     document.add_heading("Appendix C. SQL and implementation evidence", level=1)
-    document.add_heading("C.1 Most frequent item pair", level=2)
-    query = document.add_paragraph(
-        "SELECT LEAST(i1.item_name, i2.item_name) AS item_a,\n"
-        "       GREATEST(i1.item_name, i2.item_name) AS item_b,\n"
-        "       COUNT(DISTINCT b1.transaction_id) AS baskets_together\n"
-        "FROM basket_items b1 JOIN basket_items b2\n"
-        "  ON b1.transaction_id = b2.transaction_id AND b1.item_id < b2.item_id\n"
-        "JOIN items i1 ON i1.item_id = b1.item_id\n"
-        "JOIN items i2 ON i2.item_id = b2.item_id\n"
-        "GROUP BY i1.item_id, i2.item_id\n"
-        "ORDER BY baskets_together DESC, item_a, item_b LIMIT 1"
+    document.add_heading("C.1 Reproducing the purchase-pair query", level=2)
+    document.add_paragraph(
+        "Apply the migrations and use Load sample dataset before running the read-only query in "
+        "Section 4. The query compares two product lines within the same transaction and counts distinct "
+        "basket IDs. Its output can be compared with the first row in Item relationships (Figure A4)."
     )
-    query.paragraph_format.keep_together = True
-    query.paragraph_format.keep_with_next = True
-    for run in query.runs:
-        run.font.name = "Courier New"
-        run.font.size = Pt(8)
-    add_table(document, ["item_a", "item_b", "baskets_together"],
-              [[pair_left, pair_right, str(pair_baskets)]], [])
     document.add_heading("C.2 Rubric mapping", level=2)
     document.add_paragraph("Evidence is mapped to the published rubric (University of Warwick, n.d.-d).")
     rubric_rows = [
@@ -738,16 +846,7 @@ def build_report() -> int:
         "booking project (Group Project Team, 2026). Private file uploads are limited to 2 MiB and "
         "validated before replacing saved records (OWASP, n.d.-d)."
     )
-    document.add_heading("C.7 Ranking and technology choices", level=2)
-    document.add_paragraph(
-        "The graph uses an adjacency list and undirected weighted edges. Construction enumerates "
-        "k(k−1)/2 pairs per basket of k distinct products. With R input lines, construction takes "
-        "O(R + Σk²) under fixed-cost comparisons. The graph uses O(V + E) space, where V is the product "
-        "count and E is the number of observed pairs. Ranking k results among d neighbours uses a heap "
-        "in O(d log(k+1)) time after construction. Full ranking sorts all neighbours. Rebuilding the "
-        "graph after reading updated records reflects changes immediately. Profiling would show "
-        "whether caching is worth the extra invalidation work."
-    )
+    document.add_heading("C.7 Technology choices", level=2)
     document.add_paragraph(
         "Supabase hosts PostgreSQL (Supabase, n.d.-b). Its managed Auth and Data REST API are "
         "available alternatives (Supabase, n.d.-a) (Supabase, n.d.-c). Basketly uses FastAPI to keep "

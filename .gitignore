@@ -10,5 +10,6 @@ __pycache__/
 *.key
 *.p12
 data/activity.log*
+/submission/
 .DS_Store
 ~$*
