@@ -5,6 +5,18 @@ browser UI is served by FastAPI, while FastAPI provides authenticated analytics
 and record-management routes. Supabase PostgreSQL is the application's only
 database.
 
+## Source code
+
+| Path | What's inside |
+| --- | --- |
+| [`main.py`](main.py) | FastAPI entry point |
+| [`basket_app/`](basket_app/) | Python API, authentication, database models, CSV processing, and [the recommendation algorithm](basket_app/analytics.py) |
+| [`frontend/`](frontend/) | Dashboard HTML, CSS, and JavaScript |
+| [`migrations/`](migrations/) | Alembic configuration and PostgreSQL schema migration |
+| [`tests/`](tests/) | Python unit and integration tests |
+| [`validate_recommendations.py`](validate_recommendations.py) | Ten-fold evaluation used in the report |
+| [`export_cleaned_data.py`](export_cleaned_data.py) and [`generate_report.py`](generate_report.py) | Scripts that regenerate the cleaned CSV and Word report |
+
 ## Run locally
 
 Use Python 3.10 or later and a Supabase PostgreSQL database.
