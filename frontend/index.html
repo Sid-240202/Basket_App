@@ -70,19 +70,22 @@
           <button class="nav-link is-active" data-view="overview"><span class="nav-icon">⌂</span> Overview</button>
           <button class="nav-link" data-view="explore"><span class="nav-icon">⌕</span> Explore data</button>
           <button class="nav-link" data-view="relationships"><span class="nav-icon">⌘</span> Item relationships</button>
-          <button class="nav-link" data-view="manage"><span class="nav-icon">＋</span> Manage baskets</button>
+          <button class="nav-link is-hidden" data-admin-only data-view="manage"><span class="nav-icon">＋</span> Manage baskets</button>
+          <button class="nav-link is-hidden" data-admin-only data-view="admin">Admin accounts</button>
+          <button class="nav-link" data-view="settings">Settings</button>
+          <button class="nav-link" data-view="guide">User guide</button>
         </nav>
         <div class="sidebar-bottom">
           <div class="sidebar-help"><strong>Make it meaningful</strong><span>Basket patterns are a starting point, not the whole story.</span></div>
           <button id="signout-button" class="nav-link signout"><span class="nav-icon">↪</span> Sign out</button>
-          <div class="sidebar-user"><span id="user-avatar" class="avatar">B</span><span><strong id="user-name">Your account</strong><small>Basket analyst</small></span><span class="user-menu">···</span></div>
+          <div class="sidebar-user"><span id="user-avatar" class="avatar">B</span><span><strong id="user-name">Your account</strong><small id="user-role"></small></span></div>
         </div>
       </aside>
 
       <main class="main-area">
         <header class="topbar">
           <div class="breadcrumb"><span>Workspace</span><span class="crumb-slash">/</span><strong id="page-crumb">Overview</strong></div>
-          <div class="topbar-actions"><span class="live-status"><i></i> Live data</span><button id="refresh-button" class="button button-dark button-small"><span>↻</span> Refresh dataset</button></div>
+          <div class="topbar-actions"><span class="live-status"><i></i> Live data</span><button id="refresh-button" data-admin-only class="button button-dark button-small is-hidden"><span>↻</span> Refresh dataset</button></div>
         </header>
         <div id="page-content" class="page-content">
           <section class="page-view" data-page="overview">
@@ -91,8 +94,8 @@
               <div class="heading-date"><span class="date-icon">▦</span><span><strong>Dataset period</strong><small id="dataset-period">2014 — 2015</small></span></div>
             </div>
             <div id="empty-state" class="empty-state is-hidden">
-              <span class="empty-illustration">🧺</span><div><h2>Your workspace is ready</h2><p>Load the supplied supermarket dataset to start exploring basket behaviour.</p></div>
-              <button class="button button-dark" data-import>Load sample dataset <span>↗</span></button>
+              <span class="empty-illustration">🧺</span><div><h2>No basket data loaded</h2><p id="empty-data-help">An administrator can load the supermarket dataset.</p></div>
+              <button class="button button-dark is-hidden" data-admin-only data-import>Load sample dataset <span>↗</span></button>
             </div>
             <div id="dashboard-data">
               <div class="metric-grid">
@@ -102,7 +105,7 @@
                 <article class="metric-card"><div class="metric-top"><span>Total baskets</span><span class="metric-glyph">▤</span></div><strong id="metric-baskets">—</strong><div class="metric-foot">Member and date combinations</div></article>
               </div>
               <div class="content-grid overview-grid">
-                <article class="panel chart-panel"><div class="panel-heading"><div><p class="eyebrow">MOST LOVED</p><h2>Popular items</h2></div><button class="text-link" data-view-link="explore">Explore all <span>↗</span></button></div><div id="top-items-chart" class="bar-chart"></div><div class="chart-foot"><span class="legend-dot"></span> Purchase occurrences</div></article>
+                <article class="panel chart-panel"><div class="panel-heading"><h2>Item frequency</h2><select id="item-order" aria-label="Item ranking"><option value="true">Most purchased</option><option value="false">Least purchased</option></select></div><div id="top-items-chart" class="bar-chart"></div><div class="chart-foot"><span class="legend-dot"></span> Purchase occurrences</div></article>
                 <article class="panel activity-panel"><div class="panel-heading"><div><p class="eyebrow">SHOPPING RHYTHM</p><h2>Monthly baskets</h2></div><span class="panel-badge">By month</span></div><div id="monthly-chart" class="line-chart"></div><div class="chart-foot"><span class="legend-dot legend-orange"></span> Baskets created</div></article>
               </div>
               <div class="content-grid lower-grid">
@@ -154,6 +157,76 @@
               <article class="panel manage-list-panel"><div class="panel-heading"><div><p class="eyebrow">RECENT ACTIVITY</p><h2>Update or remove</h2></div></div><div class="manage-filters"><input id="manage-member" type="number" min="1" placeholder="Member number"><input id="manage-item" type="search" placeholder="Search item"><button id="manage-search" class="button button-outline button-small">Search</button></div><div id="manage-records" class="manage-records"></div></article>
             </div>
             <p class="data-note">Changes are shared across this coursework workspace and reflected in the analytics.</p>
+          </section>
+          <section class="page-view is-hidden" data-page="settings">
+            <div class="page-heading"><h1>Settings</h1></div>
+            <div class="manage-grid">
+              <article class="panel account-panel">
+                <h2>Profile</h2>
+                <dl class="profile-details">
+                  <dt>Username</dt><dd id="profile-username"></dd>
+                  <dt>Email</dt><dd id="profile-email"></dd>
+                  <dt>Role</dt><dd id="profile-role"></dd>
+                </dl>
+              </article>
+              <article class="panel account-panel">
+                <h2>Change password</h2>
+                <p>Changing your password signs you out on all devices.</p>
+                <form id="password-form" class="stacked-form">
+                  <label>Current password<input name="current_password" type="password" autocomplete="current-password" maxlength="128" required></label>
+                  <label>New password<input name="new_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+                  <label>Confirm new password<input name="confirm_password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required></label>
+                  <p id="password-message" role="status"></p>
+                  <button class="button button-dark" type="submit">Save password</button>
+                </form>
+              </article>
+            </div>
+          </section>
+
+          <section class="page-view is-hidden" data-page="guide">
+            <div class="page-heading"><h1>User guide</h1></div>
+            <article class="panel account-panel guide-panel">
+              <h2>Explore the data</h2>
+              <ol>
+                <li>Use Overview to compare the most and least purchased products, monthly activity and basket sizes.</li>
+                <li>Use Explore data to filter by product, member, date range or minimum basket size. Export CSV downloads the filtered basket lines.</li>
+                <li>Use Item relationships to choose a product and see its most frequent basket partners.</li>
+              </ol>
+              <h2>Interpret the results</h2>
+              <p>Item occurrences count purchased units. Basket counts group records by member and date. Co-purchase counts describe observed patterns. Use them to form questions and compare them with overall popularity before drawing conclusions.</p>
+              <h2>Secure your account</h2>
+              <p>Open Settings to change your password. If you suspect someone accessed your account, change your password and contact a workspace administrator.</p>
+              <div data-admin-only class="is-hidden">
+                <h2>Admin instructions</h2>
+                <p>Use Admin accounts to search users, block or unblock an analyst, or revoke their sessions. Record a brief reason for each action and review the audit history. Use Manage baskets for data changes and Refresh dataset to reload the supplied CSV.</p>
+              </div>
+            </article>
+          </section>
+
+          <section class="page-view is-hidden" data-page="admin">
+            <div class="page-heading"><h1>Admin accounts</h1></div>
+            <article class="panel account-panel">
+              <h2>Accounts</h2>
+              <form id="account-search" class="manage-filters">
+                <label for="account-search-input">Search accounts</label>
+                <input id="account-search-input" type="search" maxlength="100" placeholder="Username or email">
+                <button class="button button-outline button-small" type="submit">Search</button>
+              </form>
+              <div id="account-results" class="table-wrap"></div>
+              <div class="pagination"><span id="account-page" role="status"></span><div><button id="account-prev" class="button button-outline button-small" type="button">Previous</button> <button id="account-next" class="button button-outline button-small" type="button">Next</button></div></div>
+            </article>
+            <article class="panel account-panel audit-panel">
+              <h2>Recent account activity</h2>
+              <div id="account-audit" class="table-wrap"></div>
+            </article>
+            <dialog id="account-action-dialog" class="account-dialog" aria-labelledby="account-action-title">
+              <form id="account-action-form" class="stacked-form">
+                <h2 id="account-action-title"></h2>
+                <label>Reason<textarea name="reason" minlength="3" maxlength="240" rows="3" required></textarea></label>
+                <p id="account-action-message" role="status"></p>
+                <div class="account-actions"><button id="account-action-cancel" class="button button-outline" type="button">Cancel</button><button class="button button-dark" type="submit">Confirm</button></div>
+              </form>
+            </dialog>
           </section>
         </div>
       </main>

@@ -32,9 +32,41 @@ uvicorn main:app --reload
 ```
 
 Open `http://127.0.0.1:8000`. Create an account and sign in. The API docs are
-available at `http://127.0.0.1:8000/docs`. Use **Load sample dataset** to load
-the supplied CSV. **Refresh dataset** re-imports it and replaces the current
-basket data for all signed-in users.
+available at `http://127.0.0.1:8000/docs`. New and existing accounts start with
+analyst access when the role migration is applied. Sign-in uses the application's
+own account table and tokens.
+
+### Accounts and workspace access
+
+After `alembic upgrade head`, an operator with access to the backend database
+can promote a registered account from the project directory.
+
+```bash
+python -m basket_app.admin_setup YOUR_USERNAME
+```
+
+Sign in again to receive the new role. Use the database owner or a server role
+with appropriate permissions for the FastAPI database connection. Migration
+`0002_account_roles` enables row-level security on the project tables without
+adding policies for browser clients. Use the FastAPI routes from the dashboard.
+
+| Feature | Analyst | Administrator |
+| --- | --- | --- |
+| Overview, item ranking, filtered records, co-purchases, CSV export | Yes | Yes |
+| Personal profile, password change and User guide | Yes | Yes |
+| Dataset import and basket edits | | Yes |
+| Account search, block or unblock, session revocation, audit history | | Yes |
+
+Administrators can load the supplied CSV with **Load sample dataset** or
+**Refresh dataset**. Re-import replaces the shared basket data. In **Admin
+accounts**, record a reason when moderating an analyst. Blocking and revoking
+sessions invalidate existing tokens. Unblocking lets the analyst sign in again
+with their current password. Administrator accounts are protected from these
+in-app actions, and promotion is restricted to the operator command.
+
+In **Settings**, changing your own password requires the current password and
+signs you out on all devices. Use **User guide** for analytics instructions and
+guidance on interpreting basket counts and co-purchases.
 
 ### Configuration and secrets
 
@@ -83,7 +115,7 @@ Alembic migrations. Integration tests recreate the application tables. Set
 `SUPABASE_TEST_DB_URL` only to a disposable local PostgreSQL database or a
 separate Supabase test project. The integration tests are skipped if it is unset.
 
-The report evidence records 12 passing local tests and 12 passing integration
+The report evidence records 12 passing local tests and 16 passing integration
 tests against isolated PostgreSQL 17.11. The 10-fold evaluation groups baskets
 by member and rebuilds the graph and popularity baseline for each training
 split. Mean Hit@5 was **35.80% for the graph** and **37.52% for the baseline**.

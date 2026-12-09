@@ -6,7 +6,7 @@ from sqlalchemy import and_, delete, distinct, func, select, text
 from sqlalchemy.orm import Session, aliased
 
 from .analytics import ItemCooccurrenceGraph
-from .models import BasketItem, BasketTransaction, Item, Member, User
+from .models import AccountAuditEvent, BasketItem, BasketTransaction, Item, Member, User
 from .pipeline import BasketItem as CleanBasketItem
 
 
@@ -32,6 +32,33 @@ class UserRepository:
 
     def get_by_id(self, user_id: int) -> User | None:
         return self.session.get(User, user_id)
+
+    def lock(self, user_id: int) -> User | None:
+        return self.session.scalar(
+            select(User).where(User.id == user_id).with_for_update()
+            .execution_options(populate_existing=True)
+        )
+
+    def accounts(self, search: str, limit: int, offset: int) -> list[User]:
+        statement = select(User).order_by(User.id).limit(limit).offset(offset)
+        if search := search.strip().casefold():
+            statement = statement.where(
+                User.username.contains(search, autoescape=True) | User.email.contains(search, autoescape=True)
+            )
+        return list(self.session.scalars(statement))
+
+    def audit_events(self, limit: int) -> list[AccountAuditEvent]:
+        statement = select(AccountAuditEvent).order_by(AccountAuditEvent.id.desc()).limit(limit)
+        return list(self.session.scalars(statement))
+
+    def record_account_change(
+        self, target: User, action: str, reason: str, actor_id: int | None
+    ) -> None:
+        target.session_version += 1
+        self.session.add(AccountAuditEvent(
+            actor_id=actor_id, target_id=target.id, action=action, reason=reason,
+        ))
+        self.session.commit()
 
     def get_by_identifier(self, identifier: str) -> User | None:
         cleaned = identifier.strip()

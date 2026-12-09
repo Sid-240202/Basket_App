@@ -55,7 +55,6 @@
     <rect x="1191" y="602" width="260" height="236" rx="16" fill="#fff" stroke="#e5ebe5" stroke-width="2"/>
     <rect x="1514" y="602" width="214" height="236" rx="16" fill="#fff" stroke="#e5ebe5" stroke-width="2"/>
   </g>
-  <path d="M389 720H435" stroke="#71907f" stroke-width="3" marker-end="url(#arrow)"/>
   <path d="M762 720H808" stroke="#71907f" stroke-width="3" marker-end="url(#arrow)"/>
   <path d="M1135 720H1181" stroke="#71907f" stroke-width="3" marker-end="url(#arrow)"/>
   <path d="M1505 720H1465" stroke="#71907f" stroke-width="3" marker-end="url(#arrow)"/>
@@ -64,8 +63,8 @@
   <text x="96" y="689" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="15">PK  id</text>
   <text x="96" y="719" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="15">username · email (unique)</text>
   <text x="96" y="749" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="15">password hash · active flag</text>
-  <rect x="96" y="782" width="102" height="27" rx="13" fill="#f8eee8"/>
-  <text x="147" y="800" text-anchor="middle" fill="#9a6446" font-family="Arial, sans-serif" font-size="12" font-weight="700">AUTH</text>
+  <text x="96" y="779" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="15">role · session version</text>
+  <text x="96" y="809" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="14">Audit events reference user IDs.</text>
 
   <text x="469" y="648" fill="#355b4e" font-family="Avenir Next, Arial, sans-serif" font-size="21" font-weight="800">members</text>
   <text x="469" y="689" fill="#4d5f55" font-family="Avenir Next, Arial, sans-serif" font-size="15">PK  member_number</text>

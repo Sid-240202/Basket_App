@@ -1,5 +1,5 @@
 from datetime import date, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints, field_validator
 
@@ -16,6 +16,8 @@ Username = Annotated[
 
 
 class UserCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     username: Username
     email: EmailStr
     password: str = Field(min_length=12, max_length=128)
@@ -28,6 +30,27 @@ class UserResponse(BaseModel):
     username: str
     email: EmailStr
     is_active: bool
+    created_at: datetime
+    role: Literal["user", "admin"]
+
+
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=12, max_length=128)
+
+
+class AccountAction(BaseModel):
+    action: Literal["block", "unblock", "revoke_sessions"]
+    reason: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=240)]
+
+
+class AccountAuditResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    actor_id: int | None
+    target_id: int
+    action: str
+    reason: str
     created_at: datetime
 
 

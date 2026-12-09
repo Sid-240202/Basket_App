@@ -312,3 +312,14 @@ td:first-child { color: #3e4c44; font-weight: 600; }
   .manage-filters { flex-wrap: wrap; }
   .manage-filters input { width: calc(50% - 5px); flex: 1; }
 }
+.account-panel h2 { margin-bottom: .75rem; }
+.account-panel form, .audit-panel, .guide-panel h2:not(:first-child) { margin-top: 1rem; }
+.profile-details { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .75rem 1rem; }
+.profile-details dt { font-weight: 600; }
+.profile-details dd { margin: 0; overflow-wrap: anywhere; }
+.account-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.account-dialog { width: min(90vw, 28rem); padding: 1.5rem; border: 1px solid #b0baaf; border-radius: 1rem; }
+.account-dialog::backdrop { background: rgb(20 34 28 / 55%); }
+.account-dialog textarea { width: 100%; padding: .6rem; font: inherit; }
+.guide-panel { max-width: 58rem; }
+.guide-panel li + li { margin-top: .45rem; }

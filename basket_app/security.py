@@ -23,7 +23,7 @@ def verify_unknown_account_password(password: str) -> None:
     _password_hash.verify(password, _DUMMY_PASSWORD_HASH)
 
 
-def create_access_token(user_id: int) -> str:
+def create_access_token(user_id: int, session_version: int) -> str:
     secret_key = os.getenv("PAI_SECRET_KEY")
     if not secret_key or len(secret_key) < 32:
         raise RuntimeError(
@@ -32,6 +32,7 @@ def create_access_token(user_id: int) -> str:
     now = datetime.now(timezone.utc)
     payload = {
         "sub": str(user_id),
+        "version": session_version,
         "iat": now,
         "exp": now + timedelta(minutes=ACCESS_TOKEN_MINUTES),
     }

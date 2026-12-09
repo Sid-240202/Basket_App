@@ -81,10 +81,29 @@ class SupabaseMigrationTests(unittest.TestCase):
 
         table_names = set(inspect(self.engine).get_table_names())
         self.assertTrue(
-            {"users", "members", "items", "transactions", "basket_items"}.issubset(
+            {"users", "members", "items", "transactions", "basket_items", "account_audit_events"}.issubset(
                 table_names
             )
         )
+
+    def test_account_upgrade_preserves_legacy_users_and_enables_rls(self) -> None:
+        reset_test_database(self.engine, self.base, create_schema=False)
+        command.upgrade(Config(str(PROJECT_ROOT / "alembic.ini")), "0001_basket_users")
+        with self.engine.begin() as connection:
+            connection.exec_driver_sql(
+                "INSERT INTO users(username, email, password_hash, is_active) "
+                "VALUES ('legacy', 'legacy@example.com', 'fixture-hash', false)"
+            )
+        self._upgrade()
+        with self.engine.connect() as connection:
+            account = connection.execute(text(
+                "SELECT role, session_version, is_active, password_hash FROM users WHERE username = 'legacy'"
+            )).one()
+            self.assertEqual(tuple(account), ("user", 0, False, "fixture-hash"))
+            protected = set(connection.scalars(text(
+                "SELECT relname FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relrowsecurity"
+            )))
+            self.assertTrue({"users", "members", "items", "transactions", "basket_items", "account_audit_events"} <= protected)
 
 
 SupabaseMigrationTests = unittest.skipUnless(

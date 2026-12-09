@@ -203,8 +203,9 @@ def build_report() -> int:
     add_paragraph(
         document,
         (
-            f"The project explores supermarket basket data through a browser dashboard, "
-            f"a FastAPI web service and a Supabase PostgreSQL database. The supplied CSV "
+            f"Basketly uses FastAPI for its Python backend and Supabase for its hosted PostgreSQL "
+            f"database. The backend serves the dashboard and runs CSV cleaning, request validation, "
+            f"basket analytics and recommendations. The supplied CSV "
             f"(Anon., n.d.) has "
             f"{clean_result.source_rows:,} rows. The app checks for Member_number, Date and "
             f"itemDescription, cleans item names, converts dates and groups repeated "
@@ -212,9 +213,9 @@ def build_report() -> int:
             f"The cleaned data has {summary['records']:,} item occurrences across "
             f"{len(clean_result.items):,} member-date-item lines, {summary['members']:,} members, "
             f"{summary['items']:,} items and {summary['baskets']:,} baskets. Users must "
-            f"sign in to use the app. Passwords are stored as Argon2id hashes, passwords must be "
-            f"at least 12 characters, and login tokens last 30 minutes. The database migration "
-            f"tool can add the user table without removing basket data. The file has only three "
+            f"sign in to use the app. Analysts can explore the data and administrators can also "
+            f"manage records and accounts. Passwords use Argon2id hashing and login tokens last "
+            f"30 minutes. The file has only three "
             f"fields and supports analysis of purchases, products and dates."
         ),
         main_text,
@@ -252,10 +253,12 @@ def build_report() -> int:
                 "checks and tidies each row, and DataExporter saves a cleaned CSV. SQLAlchemy models "
                 "describe users, members, items, baskets and basket items. BasketRepository reads and "
                 "changes database records, ActivityLogger writes event logs, and ItemCooccurrenceGraph "
-                "counts item pairs and makes suggestions. FastAPI routes call the repository and "
-                "analytics code. The browser calls those routes to show charts, filters and export "
-                "controls. Figure A1 shows the request flow and schema. This keeps database work out "
-                "of the page and lets the cleaner and graph run without a database. The repository "
+                "counts item pairs and makes suggestions. The browser sends HTTP requests to FastAPI. "
+                "Routes validate inputs and call the repository or analytics code. The repository uses "
+                "SQLAlchemy and the psycopg driver to connect to Supabase PostgreSQL through the "
+                "server-side SUPABASE_DB_URL setting. FastAPI returns results for charts, filters and "
+                "exports. Figure A1 in Appendix A shows this flow and the relational schema. The cleaner "
+                "and graph can also run independently of the database. The repository "
                 "takes a SQLAlchemy session, so integration tests can exercise the same methods with "
                 "a disposable database. The recommendation route relies on the graph's public ranking "
                 "method, leaving its adjacency representation internal. BasketRepository still handles "
@@ -295,7 +298,8 @@ def build_report() -> int:
         document,
         ["Table", "Purpose and key constraints"],
         [
-            ["users", "Primary key; unique username and email; password hash and active status."],
+            ["users", "Unique username and email, password hash, role, active status and session version."],
+            ["account_audit_events", "User IDs for actor and target, action, reason and timestamp."],
             ["members", "Primary key is member_number."],
             ["items", "Primary key is item_id; item_name is unique."],
             ["transactions", "Primary key is transaction_id; member_number is a foreign key; one row per member/date."],
@@ -309,7 +313,10 @@ def build_report() -> int:
         "that line allows item volume to use SUM(quantity), while counting transactions gives basket "
         "activity (Croft, 2026b). Adding the same item increments quantity. An update replaces the "
         "quantity, and deleting the last item removes the empty basket. Alembic migration 0001 can "
-        "create the schema or add the users table while preserving existing basket rows. Reloading "
+        "create the schema or add the users table while preserving existing basket rows. Migration "
+        "0002 preserves existing accounts, gives them analyst permissions and enables row-level "
+        "security on the project tables. FastAPI connects using the table owner, and the migration "
+        "adds no browser access policies (Supabase, n.d.-d). Reloading "
         "the CSV replaces the shared basket data. Indexes cover member, transaction date and the item "
         "foreign key. The item-name filter uses contains matching, so the foreign-key index alone "
         "does not establish its performance. ISO date strings support ordered range comparisons, "
@@ -356,11 +363,14 @@ def build_report() -> int:
                 f"The high count therefore reflects common items and provides weak evidence for promoting "
                 f"this specific pairing. The dashboard has three "
                 f"visuals: a bar chart of popular items, a line chart of monthly baskets and a bar "
-                f"chart of basket sizes (Figure A2). The basket-size chart shows the first 12 size "
+                f"chart of basket sizes (Figure A2). Analysts can sort the item chart to compare the "
+                f"most and least purchased products (Government Analysis Function, n.d.). "
+                f"The User guide explains how to use filters and interpret quantities, basket counts "
+                f"and co-purchases (Figure A12). The basket-size chart shows the first 12 size "
                 f"groups, and the line chart shows the latest 12 months; the API can return the full "
                 f"series. Figure A4 shows item pairs ranked by shared baskets. Users can filter by "
                 f"member, item, date range or minimum basket size and export matching rows to CSV "
-                f"(Figure A3). Figure A5 shows the form for managing records. The API also provides "
+                f"(Figure A3). Figure A5 shows the administrator form for managing records. The API also provides "
                 f"daily counts and per-member basket and item totals."
             ),
         ),
@@ -370,10 +380,11 @@ def build_report() -> int:
                 "Earlier checks caught two counting problems. Counting each cleaned line inflated "
                 "basket totals. The corrected count uses each member and date once. The graph omitted "
                 "items from single-item baskets, so node creation now precedes pair counting. Verification used "
-                "unittest (Croft, 2026c; Python Software Foundation, n.d.). All 12 local tests and 12 "
-                "integration tests passed (Figure A6 and Figure A7). Integration used an isolated PostgreSQL "
-                "17.11 instance with synthetic records. Hosted Supabase connectivity remains unverified "
-                "in this run. The integration tests cover sign-in, filters, CRUD, import, graph output "
+                "unittest (Croft, 2026c; Python Software Foundation, n.d.). All 28 tests passed, "
+                "including 12 local tests and 16 integration tests (Figure A6 and Figure A7). Integration used isolated "
+                "PostgreSQL 17.11 with synthetic records. The run verified application behaviour on "
+                "PostgreSQL. Hosted Supabase connectivity was outside the scope of this run. The integration "
+                "tests cover sign-in, filters, CRUD, import, graph output "
                 "and migrations. PostgreSQL initially rejected purchase creation because the lookup "
                 "compared a text column with a date. Using the same ISO date string for lookup and "
                 "insertion fixed the mismatch. The regression test adds the same item twice and checks "
@@ -381,17 +392,23 @@ def build_report() -> int:
             ),
         ),
         (
-            "8. Tools and AI use",
+            "8. Technology choices and AI use",
             (
                 "The application uses FastAPI for the web service and authentication (FastAPI, n.d.-b), SQLAlchemy "
                 "for the database (SQLAlchemy, n.d.-b), Alembic for migrations (Alembic, n.d.) "
-                "and Supabase for PostgreSQL (Supabase, n.d.). The app "
+                "and Supabase for hosted PostgreSQL (Supabase, n.d.-b). Supabase's Data API and managed "
+                "authentication can simplify applications centred on database reads, writes and sign-in "
+                "(Supabase, n.d.-a; Supabase, n.d.-c). This project uses FastAPI routes and application-managed "
+                "authentication to keep the custom CSV processing, validation and graph ranking in Python. "
+                "The Python tests exercise this logic through the application and provide evidence for the "
+                "programming outcomes. This design requires running the web service alongside the hosted "
+                "database. The app "
                 "also uses pwdlib for password hashing, PyJWT for login tokens and python-dotenv "
                 "for local settings (python-dotenv, n.d.). A setup tool reads the database password "
                 "without echoing it. The ignored .env holds credentials, and .env.example lists blank "
                 "settings for setup. "
-                "A local SQLite file would simplify installation. PostgreSQL supports the hosted "
-                "dashboard and Alembic tests against the deployment database engine, at the cost "
+                "A local SQLite file would simplify installation. PostgreSQL allows the application and "
+                "its integration tests to use the same database engine, at the cost "
                 "of provisioning and credentials. The standard CSV library is sufficient for the "
                 "three input fields, and a custom adjacency list keeps the co-occurrence logic small "
                 "enough to inspect directly."
@@ -400,9 +417,9 @@ def build_report() -> int:
         (
             "9. Critical reflection and priorities",
             (
-                "For a shared deployment, the first priority is to restrict import and editing to "
-                "authorised roles. Authentication currently identifies users, and every signed-in "
-                "user can change the same basket data. The next database change would be a DATE "
+                "Role separation protects the shared dataset from edits by analysts. A larger deployment "
+                "could separate dataset editors from account moderators and require an additional factor "
+                "for administrator sign-in. The next database change would be a DATE "
                 "column after validating legacy strings, so PostgreSQL can enforce calendar dates. "
                 "The purchase-creation failure showed the cost of keeping date types aligned by "
                 "convention. The graph rebuilds on every lookup, which reflects edits immediately "
@@ -468,6 +485,18 @@ def build_report() -> int:
                     "baskets for held-out members. Future-period performance and recommendation uptake "
                     "would require different evidence.",
                 ),
+                (
+                    "7.4 Account security and moderation",
+                    "Analysts can view and export analytics. FastAPI checks the stored role on privileged "
+                    "requests, including imports, edits and moderation (OWASP, n.d.-a). The Settings "
+                    "page shows the user's profile and verifies the current password before saving a "
+                    "new hash (Figure A11). Password changes, blocking and explicit session revocation "
+                    "invalidate earlier tokens through a stored session version (OWASP, n.d.-c). The Admin "
+                    "accounts page supports account search, blocking, unblocking and activity review "
+                    "(Figure A10). Moderation requires a reason and records the actor, target and time "
+                    "in the same transaction (OWASP, n.d.-b). Only a trusted database operator can grant "
+                    "the administrator role. The moderation interface only targets analysts.",
+                ),
             ]
             for subheading, detail in validation_sections:
                 document.add_heading(subheading, level=2)
@@ -483,7 +512,8 @@ def build_report() -> int:
                 "the student to critically evaluate and modify AI-generated material used in the "
                 "submission (University of Warwick, n.d.-e). OpenAI Codex assisted with report drafting "
                 "and revision, literature and citation checks, the grouped evaluation script, integration "
-                "tests, the PostgreSQL date fix and capture of the test and dashboard outputs. Earlier "
+                "tests, the PostgreSQL date fix, account settings and role controls, and capture of "
+                "the test and dashboard outputs. Earlier "
                 "project disclosure records GitHub Copilot assistance with design and selected code. "
                 "Appendix C identifies the files and evidence used to verify these contributions. "
                 "Warwick's guidance also calls for disclosure through the submission procedure "
@@ -531,9 +561,30 @@ def build_report() -> int:
             "OAuth2 with Password (and hashing), Bearer with JWT tokens",
         ),
         (
+            "Government Analysis Function (n.d.) ‘Accessible charts: a checklist of the basics’. "
+            "Available from: https://analysisfunction.civilservice.gov.uk/policy-store/charts-a-checklist/ "
+            "(Accessed: 9 December 2026).",
+            "Accessible charts: a checklist of the basics",
+        ),
+        (
             "Kayhani, A. (2026) ‘Classes and Object-oriented Programming’ [Lecture slides]. "
             "WM9QF-15 Programming for Artificial Intelligence, Week 2. University of Warwick.",
             "Classes and Object-oriented Programming",
+        ),
+        (
+            "OWASP (n.d.-a) ‘Authorization Cheat Sheet’. Available from: "
+            "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html "
+            "(Accessed: 9 December 2026).", "Authorization Cheat Sheet",
+        ),
+        (
+            "OWASP (n.d.-b) ‘Logging Cheat Sheet’. Available from: "
+            "https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html "
+            "(Accessed: 9 December 2026).", "Logging Cheat Sheet",
+        ),
+        (
+            "OWASP (n.d.-c) ‘Session Management Cheat Sheet’. Available from: "
+            "https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html "
+            "(Accessed: 9 December 2026).", "Session Management Cheat Sheet",
         ),
         (
             "Pydantic (n.d.) ‘Fields’. Available from: "
@@ -568,9 +619,24 @@ def build_report() -> int:
             "ORM Quick Start",
         ),
         (
-            "Supabase (n.d.) ‘Database’. Supabase Documentation. Available from: "
+            "Supabase (n.d.-a) ‘Auth’. Supabase Documentation. Available from: "
+            "https://supabase.com/docs/guides/auth (Accessed: 9 December 2026).",
+            "‘Auth’",
+        ),
+        (
+            "Supabase (n.d.-b) ‘Database’. Supabase Documentation. Available from: "
             "https://supabase.com/docs/guides/database/overview (Accessed: 9 December 2026).",
             "Database",
+        ),
+        (
+            "Supabase (n.d.-c) ‘Data REST API’. Supabase Documentation. Available from: "
+            "https://supabase.com/docs/guides/api (Accessed: 9 December 2026).",
+            "Data REST API",
+        ),
+        (
+            "Supabase (n.d.-d) ‘Row Level Security’. Supabase Documentation. Available from: "
+            "https://supabase.com/docs/guides/database/postgres/row-level-security "
+            "(Accessed: 9 December 2026).", "Row Level Security",
         ),
         (
             "University of Warwick (n.d.-a) ‘Activity 1: File Handling, Exception Handling and "
@@ -610,21 +676,25 @@ def build_report() -> int:
     document.add_paragraph(
         "Figure A1 comes from the project architecture diagram. Figures A2–A5 show the application "
         "using the supplied coursework data. Figures A6–A9 show captured verification output "
-        "from the local Python and PostgreSQL runs."
+        "from the local Python and PostgreSQL runs. Figures A10–A12 show the account workflow "
+        "using synthetic test profiles."
     )
     figures = [
         ("architecture_schema.png", "Figure A1. Application architecture and relational schema."),
         ("dashboard.png", "Figure A2. Overview dashboard with item, monthly and basket-size charts."),
         ("filters.png", "Figure A3. Record filters and CSV export."),
         ("relationships.png", "Figure A4. Co-purchase rankings and item suggestions."),
-        ("management.png", "Figure A5. Basket record management form."),
+        ("management.png", "Figure A5. Administrator form for managing basket records."),
         ("unit_tests.png", "Figure A6. Output from 12 passing local tests."),
-        ("integration_tests.png", "Figure A7. Output from 12 passing PostgreSQL integration tests."),
+        ("integration_tests.png", "Figure A7. Output from 16 passing PostgreSQL integration tests."),
         ("http_validation.png", "Figure A8. HTTP error responses and unchanged basket summary."),
         ("sql_parameter_binding.png", "Figure A9. PostgreSQL parameter binding and query allowlisting."),
+        ("admin_accounts.png", "Figure A10. Administrator account moderation and audit history."),
+        ("account_settings.png", "Figure A11. Analyst profile and password settings."),
+        ("user_guide.png", "Figure A12. In-app guidance for analysts."),
     ]
     for index, (filename, caption) in enumerate(figures):
-        if index in {2, 4, 6, 8}:
+        if index in {2, 4, 6, 8, 10}:
             document.add_page_break()
         add_figure(document, filename, caption)
 

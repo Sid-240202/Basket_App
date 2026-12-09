@@ -6,6 +6,9 @@ const state = {
   recordPage: 0,
   recordPageSize: 50,
   items: [],
+  accountOffset: 0,
+  accountSearch: "",
+  accountRequest: 0,
   toastTimer: null,
 };
 
@@ -14,6 +17,9 @@ const pageNames = {
   explore: "Explore data",
   relationships: "Item relationships",
   manage: "Manage baskets",
+  settings: "Settings",
+  admin: "Admin accounts",
+  guide: "User guide",
 };
 
 function escapeHtml(value) {
@@ -24,7 +30,8 @@ function escapeHtml(value) {
 
 async function request(path, options = {}) {
   const headers = new Headers(options.headers || {});
-  if (state.token) headers.set("Authorization", `Bearer ${state.token}`);
+  const requestToken = state.token;
+  if (requestToken) headers.set("Authorization", `Bearer ${requestToken}`);
   if (typeof options.body === "string") headers.set("Content-Type", "application/json");
   let response;
   try {
@@ -35,6 +42,9 @@ async function request(path, options = {}) {
   if (response.status === 204) return null;
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
+    if (response.status === 401 && state.user && state.token === requestToken) {
+      endSession("Your session is no longer available. Sign in again to continue.");
+    }
     const detail = payload.detail;
     throw new Error(Array.isArray(detail) ? detail.map((item) => item.msg).join("; ") : detail || `Request failed (${response.status}).`);
   }
@@ -61,11 +71,41 @@ function showAuth() {
   document.querySelector("#auth-screen").classList.remove("is-hidden");
 }
 
+function endSession(message = "") {
+  state.token = null;
+  state.user = null;
+  state.accountRequest += 1;
+  localStorage.removeItem("basketly_token");
+  document.querySelector("#account-action-dialog").close();
+  document.querySelector("#account-results").replaceChildren();
+  document.querySelector("#account-audit").replaceChildren();
+  document.querySelector("#password-form").reset();
+  document.querySelector("#login-form").reset();
+  showAuth();
+  switchAuth("login");
+  setAuthMessage(message, false);
+}
+
 function showApp() {
   document.querySelector("#auth-screen").classList.add("is-hidden");
   document.querySelector("#app-screen").classList.remove("is-hidden");
   document.querySelector("#user-name").textContent = state.user.username;
   document.querySelector("#user-avatar").textContent = state.user.username.slice(0, 1).toUpperCase();
+  const role = state.user.role === "admin" ? "Administrator" : "Basket analyst";
+  document.querySelectorAll("[data-admin-only]").forEach(node => node.classList.toggle("is-hidden", state.user.role !== "admin"));
+  setText("#user-role", role);
+  setText("#empty-data-help", state.user.role === "admin"
+    ? "Load the supplied supermarket dataset to start exploring basket behaviour."
+    : "Ask a workspace administrator to load the supermarket dataset.");
+  setText("#profile-username", state.user.username);
+  setText("#profile-email", state.user.email);
+  setText("#profile-role", role);
+  setText("#password-message", "");
+  state.accountOffset = 0;
+  state.accountSearch = "";
+  document.querySelector("#account-search").reset();
+  document.querySelector("#item-order").value = "true";
+  setView("overview");
   const weekday = new Intl.DateTimeFormat(undefined, { weekday: "long" }).format(new Date()).toUpperCase();
   setText("#overview-greeting", `${weekday}, YOUR DATA AT A GLANCE`);
 }
@@ -86,12 +126,14 @@ function switchAuth(mode) {
 
 function setView(view) {
   if (!pageNames[view]) return;
+  if (["admin", "manage"].includes(view) && state.user?.role !== "admin") return;
   document.querySelectorAll(".page-view").forEach((page) => page.classList.toggle("is-hidden", page.dataset.page !== view));
   document.querySelectorAll(".nav-link[data-view]").forEach((link) => link.classList.toggle("is-active", link.dataset.view === view));
   document.querySelector("#page-crumb").textContent = pageNames[view];
   if (view === "explore") loadRecords();
   if (view === "relationships") loadRelationships();
   if (view === "manage") loadManageRecords();
+  if (view === "admin") loadAccounts();
 }
 
 function number(value) {
@@ -118,11 +160,8 @@ async function loadOverview() {
   document.querySelector("#dashboard-data").classList.toggle("is-hidden", summary.baskets === 0);
   if (!summary.baskets) return;
 
-  const maxPurchases = Math.max(...topItems.map((row) => row.purchases), 1);
-  document.querySelector("#top-items-chart").innerHTML = topItems.map((row) => `
-    <div class="bar-row"><span class="bar-name" title="${escapeHtml(row.item_name)}">${escapeHtml(row.item_name)}</span>
-    <div class="bar-track"><div class="bar-fill" style="width:${Math.max(3, row.purchases / maxPurchases * 100)}%"></div></div>
-    <span class="bar-value">${number(row.purchases)}</span></div>`).join("");
+  if (document.querySelector("#item-order").value === "true") renderItemRanking(topItems);
+  else await loadItemRanking();
   renderMonthly(monthly);
   renderSizes(sizes);
   document.querySelector("#active-members").innerHTML = active.map((row, index) => `
@@ -132,6 +171,58 @@ async function loadOverview() {
   if (topItems.length) {
     setText("#insight-title", `${topItems[0].item_name} is a favourite.`);
     setText("#insight-copy", `It appears ${number(topItems[0].purchases)} times across the dataset. See which items shoppers pair with it.`);
+  }
+}
+
+function renderItemRanking(items) {
+  const maxPurchases = Math.max(...items.map(row => row.purchases), 1);
+  document.querySelector("#top-items-chart").innerHTML = items.map(row => `
+    <div class="bar-row"><span class="bar-name" title="${escapeHtml(row.item_name)}">${escapeHtml(row.item_name)}</span>
+    <div class="bar-track"><div class="bar-fill" style="width:${Math.max(3, row.purchases / maxPurchases * 100)}%"></div></div>
+    <span class="bar-value">${number(row.purchases)}</span></div>`).join("");
+}
+
+async function loadItemRanking() {
+  const select = document.querySelector("#item-order");
+  const order = select.value;
+  const token = state.token;
+  try {
+    const items = await request(`/api/analytics/top-items?limit=7&descending=${order}`);
+    if (select.value === order && state.token === token) renderItemRanking(items);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function loadAccounts() {
+  const pageSize = 25;
+  const requestId = ++state.accountRequest;
+  const params = queryString({ search: state.accountSearch, limit: pageSize + 1, offset: state.accountOffset });
+  try {
+    const [accounts, events] = await Promise.all([
+      request(`/auth/admin/users?${params}`), request("/auth/admin/audit"),
+    ]);
+    if (requestId !== state.accountRequest) return;
+    document.querySelector("#account-results").innerHTML = accounts.length ? `
+      <table><thead><tr><th scope="col">Account</th><th scope="col">Role</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+      <tbody>${accounts.slice(0, pageSize).map(account => `
+        <tr><td><strong>${escapeHtml(account.username)}</strong><br>${escapeHtml(account.email)}</td>
+        <td>${account.role === "admin" ? "Administrator" : "Analyst"}</td>
+        <td>${account.is_active ? "Active" : "Blocked"}</td><td class="account-actions">
+        ${account.role === "user" ? `
+          <button class="button button-outline button-small" data-account-id="${account.id}" data-account-action="${account.is_active ? "block" : "unblock"}" type="button">${account.is_active ? "Block" : "Unblock"}</button>
+          ${account.is_active ? `<button class="button button-outline button-small" data-account-id="${account.id}" data-account-action="revoke_sessions" type="button">Revoke sessions</button>` : ""}` : "—"}
+        </td></tr>`).join("")}</tbody></table>` : '<p class="table-empty">No accounts found.</p>';
+    document.querySelector("#account-prev").disabled = state.accountOffset === 0;
+    document.querySelector("#account-next").disabled = accounts.length <= pageSize;
+    setText("#account-page", `Page ${Math.floor(state.accountOffset / pageSize) + 1}`);
+    document.querySelector("#account-audit").innerHTML = events.length ? `
+      <table><thead><tr><th scope="col">When</th><th scope="col">Action</th><th scope="col">Actor</th><th scope="col">Account ID</th><th scope="col">Reason</th></tr></thead>
+      <tbody>${events.map(event => `<tr><td>${escapeHtml(new Date(event.created_at).toLocaleString())}</td>
+        <td>${escapeHtml(event.action.replaceAll("_", " "))}</td><td>${event.actor_id ?? "Operator"}</td>
+        <td>${event.target_id}</td><td>${escapeHtml(event.reason)}</td></tr>`).join("")}</tbody></table>` : '<p class="table-empty">No account activity yet.</p>';
+  } catch (error) {
+    showToast(error.message, true);
   }
 }
 
@@ -386,11 +477,72 @@ document.querySelectorAll("[data-view-link]").forEach((link) => link.addEventLis
   event.preventDefault();
   setView(link.dataset.viewLink);
 }));
-document.querySelector("#signout-button").addEventListener("click", () => {
-  state.token = null;
-  state.user = null;
-  localStorage.removeItem("basketly_token");
-  showAuth();
+document.querySelector("#signout-button").addEventListener("click", () => endSession());
+document.querySelector("#item-order").addEventListener("change", loadItemRanking);
+document.querySelector("#password-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const { current_password, new_password, confirm_password } = Object.fromEntries(new FormData(form));
+  setText("#password-message", "");
+  if (new_password !== confirm_password) {
+    setText("#password-message", "The new passwords do not match.");
+    return;
+  }
+  const submit = form.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  try {
+    await request("/auth/me/password", { method: "PUT", body: JSON.stringify({ current_password, new_password }) });
+    endSession("Password changed. Sign in with your new password.");
+  } catch (error) {
+    setText("#password-message", error.message);
+  } finally {
+    submit.disabled = false;
+  }
+});
+document.querySelector("#account-search").addEventListener("submit", event => {
+  event.preventDefault();
+  state.accountSearch = document.querySelector("#account-search-input").value.trim();
+  state.accountOffset = 0;
+  loadAccounts();
+});
+document.querySelector("#account-prev").addEventListener("click", () => {
+  state.accountOffset = Math.max(0, state.accountOffset - 25);
+  loadAccounts();
+});
+document.querySelector("#account-next").addEventListener("click", () => {
+  state.accountOffset += 25;
+  loadAccounts();
+});
+const accountDialog = document.querySelector("#account-action-dialog");
+const accountForm = document.querySelector("#account-action-form");
+document.querySelector("#account-results").addEventListener("click", event => {
+  const button = event.target.closest("button[data-account-action]");
+  if (!button) return;
+  accountForm.reset();
+  accountForm.dataset.accountId = button.dataset.accountId;
+  accountForm.dataset.action = button.dataset.accountAction;
+  setText("#account-action-title", `${button.textContent} for account ${button.dataset.accountId}`);
+  setText("#account-action-message", "");
+  accountDialog.showModal();
+});
+document.querySelector("#account-action-cancel").addEventListener("click", () => accountDialog.close());
+accountForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const submit = accountForm.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  try {
+    const reason = new FormData(accountForm).get("reason");
+    await request(`/auth/admin/users/${accountForm.dataset.accountId}/actions`, {
+      method: "POST", body: JSON.stringify({ action: accountForm.dataset.action, reason }),
+    });
+    accountDialog.close();
+    showToast("Account action recorded.");
+    await loadAccounts();
+  } catch (error) {
+    setText("#account-action-message", error.message);
+  } finally {
+    submit.disabled = false;
+  }
 });
 document.querySelector("#refresh-button").addEventListener("click", importDataset);
 document.querySelectorAll("[data-import]").forEach((button) => button.addEventListener("click", importDataset));
@@ -442,10 +594,7 @@ async function start() {
     showApp();
     await refreshDashboard();
   } catch {
-    state.token = null;
-    localStorage.removeItem("basketly_token");
-    showAuth();
-    setAuthMessage("Your session could not be restored. Sign in again to continue.");
+    endSession("Your session could not be restored. Sign in again to continue.");
   }
 }
 

@@ -4,7 +4,7 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
-from .auth import get_current_user
+from .auth import get_current_user, require_admin
 from .config import DEFAULT_CSV
 from .database import get_db
 from .logging_service import ActivityLogger
@@ -31,7 +31,7 @@ def _repository(db: Session) -> BasketRepository:
     return BasketRepository(db)
 
 
-@api_router.post("/import", response_model=ImportResponse)
+@api_router.post("/import", response_model=ImportResponse, dependencies=[Depends(require_admin)])
 def import_dataset(db: Session = Depends(get_db),) -> ImportResponse:
     try:
         rows = DataLoader().load(DEFAULT_CSV)
@@ -169,7 +169,7 @@ def get_recommendations(
     ]
 
 
-@api_router.post("/purchases", status_code=status.HTTP_201_CREATED)
+@api_router.post("/purchases", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_admin)])
 def add_purchase(
     payload: PurchaseCreate,
     db: Session = Depends(get_db),
@@ -191,7 +191,7 @@ def add_purchase(
     return {"status": "created"}
 
 
-@api_router.patch("/purchases/{transaction_id}/{item_id}")
+@api_router.patch("/purchases/{transaction_id}/{item_id}", dependencies=[Depends(require_admin)])
 def update_purchase(
     transaction_id: int,
     item_id: int,
@@ -209,7 +209,8 @@ def update_purchase(
     return {"status": "updated"}
 
 
-@api_router.delete("/purchases/{transaction_id}/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
+@api_router.delete("/purchases/{transaction_id}/{item_id}", status_code=status.HTTP_204_NO_CONTENT,
+                   dependencies=[Depends(require_admin)])
 def delete_purchase(
     transaction_id: int,
     item_id: int,
