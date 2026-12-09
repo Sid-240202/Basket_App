@@ -130,6 +130,7 @@ function setView(view) {
   document.querySelectorAll(".page-view").forEach((page) => page.classList.toggle("is-hidden", page.dataset.page !== view));
   document.querySelectorAll(".nav-link[data-view]").forEach((link) => link.classList.toggle("is-active", link.dataset.view === view));
   document.querySelector("#page-crumb").textContent = pageNames[view];
+  window.scrollTo(0, 0);
   if (view === "explore") loadRecords();
   if (view === "relationships") loadRelationships();
   if (view === "manage") loadManageRecords();
