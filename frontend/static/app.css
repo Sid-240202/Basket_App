@@ -159,7 +159,7 @@ input::placeholder { color: #aeb6b1; }
 .line-path { fill: none; stroke: #dd9167; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
 .line-area { fill: url(#monthlyFill); }
 .line-point { fill: white; stroke: #dd9167; stroke-width: 2; }
-.line-label { fill: #a2aaa5; font: 9px 'Avenir Next', Avenir, sans-serif; }
+.line-label { fill: #52625b; font: 11px 'Avenir Next', Avenir, sans-serif; }
 .size-chart { display: flex; align-items: end; gap: 7px; height: 116px; margin-top: 25px; padding: 0 5px; border-bottom: 1px solid #e9ede8; }
 .size-column { display: flex; flex: 1; flex-direction: column; align-items: center; justify-content: end; height: 100%; gap: 6px; }
 .size-column i { width: min(23px, 76%); min-height: 3px; border-radius: 5px 5px 1px 1px; background: #8eae99; }

@@ -3,6 +3,7 @@ const state = {
   user: null,
   records: [],
   recordRequestId: 0,
+  recommendationRequest: 0,
   recordPage: 0,
   recordPageSize: 50,
   items: [],
@@ -266,24 +267,29 @@ function renderMonthly(rows) {
     node.innerHTML = '<div class="table-empty">Monthly activity will appear here.</div>';
     return;
   }
-  const data = rows.slice(-12);
-  const width = 520, height = 145, left = 5, right = 10, top = 10, bottom = 22;
-  const max = Math.max(...data.map((item) => item.baskets), 1);
-  const points = data.map((item, index) => ({
-    x: left + (data.length === 1 ? 0 : index * (width - left - right) / (data.length - 1)),
+  const width = 520, height = 145, left = 35, right = 24, top = 10, bottom = 22;
+  const max = Math.max(...rows.map((item) => item.baskets), 1);
+  const points = rows.map((item, index) => ({
+    x: left + index * (width - left - right) / Math.max(1, rows.length - 1),
     y: top + (1 - item.baskets / max) * (height - top - bottom),
     month: item.month,
+    baskets: item.baskets,
   }));
   const path = points.map((point, index) => `${index ? "L" : "M"}${point.x},${point.y}`).join(" ");
   const area = `${path} L${points.at(-1).x},${height - bottom} L${points[0].x},${height - bottom} Z`;
-  const labels = points.filter((_, index) => index % Math.ceil(points.length / 6) === 0 || index === points.length - 1);
+  const intervals = Math.min(5, points.length - 1);
+  const labels = Array.from({ length: intervals + 1 }, (_, i) =>
+    points[Math.round(i * (points.length - 1) / Math.max(1, intervals))]);
   node.innerHTML = `<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Monthly basket activity">
     <defs><linearGradient id="monthlyFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#df956d" stop-opacity=".2"/><stop offset="1" stop-color="#df956d" stop-opacity="0"/></linearGradient></defs>
-    <line class="line-grid" x1="${left}" y1="${height * .35}" x2="${width - right}" y2="${height * .35}"/>
-    <line class="line-grid" x1="${left}" y1="${height * .7}" x2="${width - right}" y2="${height * .7}"/>
+    ${[0, Math.floor(max / 2), max].filter((value, i, ticks) => ticks.indexOf(value) === i).map(value => {
+      const y = top + (1 - value / max) * (height - top - bottom);
+      return `<line class="line-grid" x1="${left}" y1="${y}" x2="${width - right}" y2="${y}"/>
+        <text class="line-label" x="${left - 7}" y="${y + 3}" text-anchor="end">${number(value)}</text>`;
+    }).join("")}
     <path class="line-area" d="${area}"/><path class="line-path" d="${path}"/>
-    ${points.map((point) => `<circle class="line-point" cx="${point.x}" cy="${point.y}" r="2.6"><title>${escapeHtml(point.month)}: ${number(data.find((row) => row.month === point.month).baskets)} baskets</title></circle>`).join("")}
-    ${labels.map((point) => `<text class="line-label" x="${point.x}" y="${height - 3}" text-anchor="middle">${escapeHtml(point.month.slice(2))}</text>`).join("")}
+    ${points.map((point) => `<circle class="line-point" cx="${point.x}" cy="${point.y}" r="2.6"><title>${escapeHtml(point.month)}: ${number(point.baskets)} baskets</title></circle>`).join("")}
+    ${labels.map((point) => `<text class="line-label" x="${point.x}" y="${height - 3}" text-anchor="middle">${escapeHtml(point.month)}</text>`).join("")}
   </svg>`;
 }
 
@@ -413,14 +419,18 @@ async function loadRelationships() {
 }
 
 async function loadRecommendations() {
+  const requestId = ++state.recommendationRequest;
   const itemName = document.querySelector("#recommend-item").value;
+  const suggestions = document.querySelector("#recommendations");
+  suggestions.replaceChildren();
   if (!itemName) return;
   try {
     const rows = await request(`/api/analytics/recommendations?${queryString({ item_name: itemName, limit: 5 })}`);
-    document.querySelector("#recommendations").innerHTML = rows.length ? rows.map((row) => `
+    if (requestId !== state.recommendationRequest) return;
+    suggestions.innerHTML = rows.length ? rows.map((row) => `
       <div class="recommendation-item"><span>${escapeHtml(row.item_name)}</span><span>${number(row.baskets_together)} together</span></div>`).join("") : '<div class="recommendation-item"><span>No pairings found for this item.</span></div>';
   } catch (error) {
-    showToast(error.message, true);
+    if (requestId === state.recommendationRequest) showToast(error.message, true);
   }
 }
 

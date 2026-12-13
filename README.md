@@ -12,7 +12,7 @@ This map follows the same areas as Appendix D of the reflective report.
 | Dashboard | [`frontend/index.html`](frontend/index.html) and [`frontend/static/`](frontend/static/) contain the dashboard HTML, CSS and JavaScript. |
 | API and accounts | [`basket_app/api.py`](basket_app/api.py) serves basket data and analytics. [`auth.py`](basket_app/auth.py), [`schemas.py`](basket_app/schemas.py), [`security.py`](basket_app/security.py), [`admin_setup.py`](basket_app/admin_setup.py) and [`personal_data.py`](basket_app/personal_data.py) cover account operations, validation, tokens and private uploads. |
 | Team tasks | [`basket_app/tasks.py`](basket_app/tasks.py), [`basket_app/task_service.py`](basket_app/task_service.py) and [`frontend/static/tasks.js`](frontend/static/tasks.js) implement lists, permissions, assignments and comments. |
-| Database | [`basket_app/database.py`](basket_app/database.py), [`models.py`](basket_app/models.py) and [`repositories.py`](basket_app/repositories.py) manage sessions, tables and queries. [`alembic.ini`](alembic.ini) and [`migrations/versions/`](migrations/versions/) configure revisions 0001 to 0004. |
+| Database | [`basket_app/database.py`](basket_app/database.py), [`models.py`](basket_app/models.py) and [`repositories.py`](basket_app/repositories.py) manage sessions, tables and queries. [`alembic.ini`](alembic.ini) and [`migrations/versions/`](migrations/versions/) configure revisions 0001 to 0005. |
 | Cleaning and ranking | [`basket_app/pipeline.py`](basket_app/pipeline.py), [`basket_app/analytics.py`](basket_app/analytics.py) and [`export_cleaned_data.py`](export_cleaned_data.py) clean basket lines, rank co-purchases and export the results. |
 | Inputs and evaluation | [`data/`](data/) contains the [supplied CSV](data/Supermarket_dataset_PAI.csv), [cleaned export](data/cleaned_basket_items.csv), [ten-fold results](data/recommendation_cross_validation.csv) and [five-fold results](data/recommendation_cross_validation_5_fold.csv). [`validate_recommendations.py`](validate_recommendations.py) reproduces the evaluation. |
 | Verification | [`tests/`](tests/) contains the unit and PostgreSQL integration tests. [`screenshots/`](screenshots/) holds report figures and test evidence. [`docs/architecture.svg`](docs/architecture.svg) shows how the application components connect. |
@@ -47,10 +47,10 @@ Run the test command from the repository root.
 python -m unittest discover -s tests -v
 ```
 
-For all 38 tests, set `SUPABASE_TEST_DB_URL` in `.env` to a disposable
+For all 39 tests, set `SUPABASE_TEST_DB_URL` in `.env` to a disposable
 PostgreSQL database that is separate from the application database.
 The integration tests recreate tables in that test database. Leaving the
-setting blank runs the 12 database-free tests and skips the 26 integration tests.
+setting blank runs the 12 database-free tests and skips the 27 integration tests.
 
 The commands from Appendix C.3 regenerate the cleaned CSV and evaluation outputs
 in [`data/`](data/).
@@ -59,13 +59,27 @@ in [`data/`](data/).
 python export_cleaned_data.py
 python validate_recommendations.py
 python validate_recommendations.py --folds 5
+python benchmark_graph.py
 ```
 
 The cleaned export contains one row per member, date and item, with a `quantity`
 column for repeated source rows. The evaluation holds each member's baskets in
 the same fold and rebuilds both rankings per training split. The popularity
 baseline led in all ten folds, with mean Hit@5 of **37.52%** versus **35.80%**
-for the co-purchase graph.
+for the co-purchase graph. Its lead ranged from 1.05 to 2.14 percentage points.
+Popularity counts training baskets containing each product. Both methods
+exclude the selected product. The graph returns only observed neighbours
+and leaves any remaining slots empty.
+
+The [dashboard](screenshots/dashboard.png) shows all 24 months of the supplied
+data. For [whole milk](screenshots/relationships.png), the five leading partners
+are other vegetables (222 baskets), rolls/buns (209), soda (174), yogurt (167)
+and sausage (134). Other vegetables appear in 9.4% of milk baskets and 12.2%
+of all baskets, giving a lift of 0.77.
+
+The benchmark measures graph construction after grouping the source rows.
+It reports seven trials at the original volume and at ten times that volume,
+with the same product mix. Times vary by machine.
 
 To regenerate the report, install its optional dependency and run the generator.
 
@@ -153,6 +167,11 @@ Migration `0004_shared_tasks` adds the list, membership, task and comment
 tables with row-level security. Apply `alembic upgrade head` to an existing
 database before starting the updated app. Team tasks use their own tables
 in the same Supabase database.
+
+Migration `0005_purchase_date` checks that each stored purchase date is a
+valid calendar date in YYYY-MM-DD format. It validates existing rows during
+the upgrade. The application stores dates in this format and accepts
+DD-MM-YYYY in the source CSV.
 
 ### Configuration and secrets
 

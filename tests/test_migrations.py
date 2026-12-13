@@ -5,6 +5,7 @@ from pathlib import Path
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import inspect, text
+from sqlalchemy.exc import DataError, IntegrityError
 
 from supabase_test_support import configure_test_database, reset_test_database
 
@@ -85,6 +86,18 @@ class SupabaseMigrationTests(unittest.TestCase):
                 table_names
             )
         )
+
+    def test_purchase_date_requires_a_valid_iso_day(self) -> None:
+        reset_test_database(self.engine, self.base, create_schema=False)
+        self._upgrade()
+        insert = text("INSERT INTO transactions (member_number, purchase_date) VALUES (22, :day)")
+        with self.engine.begin() as connection:
+            connection.execute(text("INSERT INTO members VALUES (22)"))
+            connection.execute(insert, {"day": "2016-02-29"})
+        for day in ("29-02-2016", "2015-2-01", "2015-02-29", "2015-01-01 12:00"):
+            with self.subTest(day=day), self.assertRaises((DataError, IntegrityError)):
+                with self.engine.begin() as connection:
+                    connection.execute(insert, {"day": day})
 
     def test_account_upgrade_preserves_legacy_users_and_enables_rls(self) -> None:
         reset_test_database(self.engine, self.base, create_schema=False)

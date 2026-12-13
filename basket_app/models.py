@@ -129,6 +129,11 @@ class BasketTransaction(Base):
     __tablename__ = "transactions"
     __table_args__ = (
         UniqueConstraint("member_number", "purchase_date"),
+        CheckConstraint(
+            "CASE WHEN purchase_date ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' "
+            "THEN CAST(purchase_date AS DATE) IS NOT NULL ELSE FALSE END",
+            name="ck_transactions_iso_date",
+        ),
         Index("ix_transactions_member", "member_number"),
         Index("ix_transactions_date", "purchase_date"),
     )
