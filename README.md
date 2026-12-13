@@ -93,8 +93,9 @@ python -m pip install 'python-docx>=1.2,<2'
 python generate_report.py
 ```
 
-The generator writes `build/Basketly_Draft.docx` with the report text and figures.
-It excludes the course front sheet and leaves the final PDF in `submission/` untouched.
+The generator writes `build/Basketly_Final.docx` with the report text, references
+and appendices. It excludes the course front sheet. Export this document to PDF
+after checking the page breaks. Keep only the final PDF in `submission/`.
 
 ## App workflows
 

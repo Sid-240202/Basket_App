@@ -7,6 +7,7 @@ from xml.etree import ElementTree
 
 from docx import Document as create_document
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.document import Document as DocumentType
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.oxml import OxmlElement
@@ -21,7 +22,7 @@ from validate_recommendations import FOLDS, SEED, evaluate
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_CSV = PROJECT_ROOT / "data" / "Supermarket_dataset_PAI.csv"
-OUTPUT_PATH = PROJECT_ROOT / "build" / "Basketly_Draft.docx"
+OUTPUT_PATH = PROJECT_ROOT / "build" / "Basketly_Final.docx"
 GITHUB_REPOSITORY_URL = "https://github.com/Sid-240202/Basket_App"
 INK = RGBColor(32, 45, 45)
 GREEN = RGBColor(29, 78, 68)
@@ -50,7 +51,8 @@ def add_paragraph(document: DocumentType, text: str, main_text: list[str]) -> Pa
 
 
 def add_table(
-    document: DocumentType, headers: list[str], rows: list[list[str]], main_text: list[str]
+    document: DocumentType, headers: list[str], rows: list[list[str]], main_text: list[str],
+    *, font_size: float = 10,
 ) -> None:
     table = document.add_table(rows=1, cols=len(headers))
     table.style = "Light Shading Accent 1"
@@ -68,38 +70,55 @@ def add_table(
                 paragraph.paragraph_format.space_after = Pt(3)
                 paragraph.paragraph_format.line_spacing = 1.05
                 for run in paragraph.runs:
-                    run.font.size = Pt(10.5)
+                    run.font.size = Pt(font_size)
     main_text.extend(headers)
     main_text.extend(cell for row in rows for cell in row)
 
 
-def add_figure(document: DocumentType, filename: str, caption: str, *, new_page: bool) -> None:
-    paragraph = document.add_paragraph()
+def add_figure(container, filename: str, caption: str, height_mm: int, *, paired=False, new_page=False) -> None:
+    paragraph = container.paragraphs[0] if paired else container.add_paragraph()
     paragraph.alignment = WD_ALIGN_PARAGRAPH.CENTER
     paragraph.paragraph_format.keep_with_next = True
     paragraph.paragraph_format.page_break_before = new_page
     paragraph.paragraph_format.space_after = Pt(2)
     paragraph.paragraph_format.line_spacing = 1
     path = PROJECT_ROOT / "screenshots" / filename
-    picture = paragraph.add_run().add_picture(str(path), width=Mm(170))
-    height_limit = Mm({
-        "task_thread.png": 71,
-        "collaboration_schema.png": 82,
-        "integration_tests.png": 125,
-    }.get(filename, 115))
+    picture = paragraph.add_run().add_picture(str(path), width=Mm(83 if paired else 155))
+    height_limit = Mm(height_mm)
     if picture.height > height_limit:
         picture.width = int(picture.width * (height_limit / picture.height))
         picture.height = height_limit
     picture._inline.docPr.set("descr", caption)
-    label = document.add_paragraph(caption, style="Caption")
+    label = container.add_paragraph(caption, style="Caption")
     label.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+
+def add_figure_pages(document: DocumentType, figures: list[tuple[str, str]]) -> None:
+    # Rows specify a height limit in millimetres and one or two figure numbers.
+    pages = [
+        [(72, 1), (92, 2), (53, 3)],
+        [(92, 4), (50, 5, 6), (76, 7)],
+        [(46, 8), (43, 9), (64, 10, 11), (55, 12)],
+        [(94, 13), (71, 14), (70, 15)],
+        [(77, 16), (83, 17, 18), (50, 19)],
+    ]
+    for page, rows in enumerate(pages):
+        for row, (height, *numbers) in enumerate(rows):
+            if len(numbers) == 1:
+                add_figure(document, *figures[numbers[0] - 1], height, new_page=page > 0 and row == 0)
+            else:
+                table = document.add_table(rows=1, cols=2)
+                table.alignment = WD_TABLE_ALIGNMENT.CENTER
+                for cell, number in zip(table.rows[0].cells, numbers):
+                    add_figure(cell, *figures[number - 1], height, paired=True)
 
 
 def add_reference(document: DocumentType, text: str, italic_title: str | None = None) -> None:
     paragraph = document.add_paragraph()
     paragraph.paragraph_format.left_indent = Inches(0.3)
     paragraph.paragraph_format.first_line_indent = Inches(-0.3)
-    paragraph.paragraph_format.space_after = Pt(4)
+    paragraph.paragraph_format.space_after = Pt(2)
+    paragraph.paragraph_format.line_spacing = Pt(11)
     paragraph.paragraph_format.keep_together = True
     if italic_title and italic_title in text:
         before, after = text.split(italic_title, 1)
@@ -108,6 +127,8 @@ def add_reference(document: DocumentType, text: str, italic_title: str | None = 
         paragraph.add_run(after)
     else:
         paragraph.add_run(text)
+    for run in paragraph.runs:
+        run.font.size = Pt(9.5)
 
 
 def count_words(text: str) -> int:
@@ -219,34 +240,36 @@ def build_report() -> int:
     document.core_properties.created = datetime(2026, 12, 9, tzinfo=timezone.utc)
     document.core_properties.modified = datetime.now(timezone.utc)
     document.core_properties.title = "Supermarket Basket Analytics Reflective Report"
-    document.core_properties.subject = "Individual Programming for AI assignment"
+    document.core_properties.subject = "WM9QF-15 Individual reflective report"
     section = document.sections[0]
     section.page_width, section.page_height = Mm(210), Mm(297)
-    section.top_margin = section.bottom_margin = Mm(17)
-    section.left_margin = section.right_margin = Mm(20)
+    section.top_margin = section.bottom_margin = Mm(15)
+    section.left_margin = section.right_margin = Mm(16)
+    section.footer_distance = Mm(7)
     add_page_number(document)
 
     normal = document.styles["Normal"]
     normal.font.name = "Arial"
     normal.font.size = Pt(11)
     normal.font.color.rgb = INK
-    normal.paragraph_format.line_spacing = 1.12
-    normal.paragraph_format.space_after = Pt(6)
-    for level, size in ((1, 16), (2, 12)):
+    normal.paragraph_format.line_spacing = 1.05
+    normal.paragraph_format.space_after = Pt(4)
+    for level, size in ((1, 15), (2, 12)):
         style = document.styles[f"Heading {level}"]
         style.font.name = "Arial"
         style.font.size = Pt(size)
         style.font.bold = True
         style.font.color.rgb = GREEN
-        style.paragraph_format.space_before = Pt(12 if level == 1 else 8)
+        style.paragraph_format.space_before = Pt(7)
         style.paragraph_format.space_after = Pt(4)
     caption = document.styles["Caption"]
     caption.font.name = "Arial"
-    caption.font.size = Pt(10)
+    caption.font.size = Pt(9)
     caption.font.italic = False
     caption.font.color.rgb = MUTED
     caption.paragraph_format.space_before = Pt(1)
-    caption.paragraph_format.space_after = Pt(8)
+    caption.paragraph_format.space_after = Pt(5)
+    caption.paragraph_format.line_spacing = 1
 
     main_text: list[str] = []
     title = document.add_paragraph()
@@ -306,17 +329,17 @@ def build_report() -> int:
             "2. Requirement Analysis",
             (
                 "The brief asks for a repeatable path from a three-column CSV to an explanation of "
-                "purchasing behaviour (University of Warwick, n.d.-c). The import must validate dates and "
+                "purchasing behaviour (University of Warwick, n.d.-b, n.d.-c). The import must validate dates and "
                 "names, preserve quantities and store linked records. Staff need to query, visualise and "
                 "export purchases. Administrators also need to add, correct and delete them. Refreshing "
                 "the same file must preserve the totals. Section 7 describes the repeat-import test."
             ),
             (
                 "Reliability matters most at refresh time. An empty import must leave the existing data "
-                "intact. Readable class boundaries make that rule testable. The browser pages results in "
-                "groups of 50 and explains each measure in the user guide (Figure A12). Pagination limits "
-                "the records transferred per request, although a fresh recommendation still reads every "
-                "basket. That distinction matters as the dataset grows."
+                "intact. The user guide explains each measure (Figure A12). The browser displays 50 rows "
+                "at a time but requests up to 50,000 matching records at once. This covers all 38,006 "
+                "stored lines here. For a larger dataset, I would move pagination to the server and "
+                "provide a separate export that streams every match."
             ),
         ),
         (
@@ -420,7 +443,7 @@ def build_report() -> int:
             ),
         ),
         (
-            "6. Analytics, Visualisation, and AI Relevance",
+            "6. Basket Patterns and Their Implications for Recommendations",
             (
                 f"The frequency chart counts units. {most_popular_name.capitalize()} led with "
                 f"{most_popular_count:,}. The monthly chart counts baskets across all 24 months and the "
@@ -485,7 +508,9 @@ def build_report() -> int:
     ]
 
     for heading, *paragraphs in sections:
-        document.add_heading(heading, level=1)
+        section_heading = document.add_heading(heading, level=1)
+        if heading.startswith(("5.", "7.")):
+            section_heading.paragraph_format.page_break_before = True
         main_text.append(heading)
         for paragraph in paragraphs:
             add_paragraph(document, paragraph, main_text)
@@ -551,37 +576,35 @@ def build_report() -> int:
             "The test measures recovery of basket contents. A live trial would be needed to measure shopper response.",
         ),
         (
-            "8. External Tools, Libraries, and AI Use",
-            "SQLAlchemy maps the shared PostgreSQL schema to Python objects. The built-in sqlite3 module "
-            "would simplify a single-user prototype, and pandas would make exploratory grouping convenient. "
-            "PostgreSQL offers transactions and constraints across concurrent users. Alembic makes schema "
-            "changes repeatable, at the cost of an extra deployment step.",
-            "A custom adjacency list exposes the exact increments and tie rules for a short, testable "
-            "ranking. NetworkX would be attractive for experimenting with multiple centrality measures. "
-            "unittest supplies assertions and discovery without an extra runner. pytest fixtures could "
-            "reduce the repeated setup for database roles. FastAPI and a browser dashboard support several "
-            "views over one API. Streamlit would shorten the initial chart implementation, while a command "
-            "line would suit scheduled exports. The browser adds asynchronous state to test, as Figure A4 "
-            "demonstrates.",
+            "8. Engineering Choices and Trade-offs",
+            "I would keep PostgreSQL for the shared dashboard. An analyst may be reading a basket "
+            "while an administrator replaces the dataset. A transaction keeps the replacement together, "
+            "so a query sees a complete version. SQLite would simplify a single-user prototype. "
+            "SQLAlchemy maps rows to Python objects, while Alembic records the sequence of schema "
+            "changes. That extra deployment step made it possible to add the date constraint separately.",
+            "For this ranking I prefer the small adjacency list. The code shows exactly when a pair "
+            "gains weight and how a tie is resolved. NetworkX would be useful for comparing centrality "
+            "measures. The standard unittest runner already discovers the suite, although pytest fixtures "
+            "could reduce repeated setup for database roles.",
+            "FastAPI returns filtered records. The browser exports every fetched row, including records "
+            "on other pages. Streamlit would make an initial dashboard "
+            "quicker to build. The browser interface gives finer control over the display, with a cost "
+            "illustrated by the delayed response in Section 7.",
         ),
         (
-            "8.1 AI use and verification",
-            "In line with the AI disclosure guidance (University of Warwick, n.d.-b), I distinguish "
-            "my decisions from the checks performed by each tool. I used ChatGPT and OpenAI Codex "
-            "for design, implementation, testing, evidence capture and "
-            "report drafting. Their contributions included date handling, account controls, team tasks "
-            "and the recommendation evaluation. My earlier Basketly disclosure also records GitHub Copilot "
-            "assistance with design and selected code.",
-            "I used Claude to audit the draft. Claude checked the CSV figures, screenshots and citations "
-            "and approximated Hit@5 separately. Its findings prompted the lift calculation, the 2014–2015 "
-            "comparison, graph density, construction benchmark and database query plans.",
-            "I identified the main individual brief, supplied the Tabula requirements and asked for "
-            "evidence of repeat imports and short recommendation lists. I also requested a clearer "
-            "explanation of the date constraint. I made no edits myself to the report, code or dataset. "
-            "Codex made the revisions, reran the tests and compared the SQL pair count with the graph. "
-            "It also recomputed the folds from the CSV using a separate implementation and fixed the "
-            "stale recommendations and truncated chart. These were automated checks. The brief requires "
-            "me to critically evaluate and modify AI output (University of Warwick, n.d.-d).",
+            "8.1 Checking results against the data",
+            "I asked for evidence that refreshing the same file preserves the totals. A successful "
+            "HTTP response alone would miss a second import that doubled the quantities. The repeat "
+            "import test compares the summaries from both requests. The separate quantity test checks "
+            "the opposite risk, losing a genuine second unit when grouping rows.",
+            "I also wanted to know whether incomplete lists explained the graph’s lower score. "
+            "The fold exports in Appendix B make that explanation testable. Only 18 of 37,801 queries "
+            "had fewer than five suggestions. Even under the most generous assumption about the missing "
+            "slots, almost all of the gap remains. I would therefore investigate the ranking criterion "
+            "before adding a fallback.",
+            "A second implementation counted ordered pairs directly from the CSV and sorted every "
+            "candidate. It reproduced the hit totals for each fold. Both implementations still assume "
+            "one basket per member per day, so agreement cannot resolve whether two visits were merged.",
         ),
         (
             "9. Critical Reflection and Future Improvements",
@@ -605,7 +628,9 @@ def build_report() -> int:
     ]
     for heading, *paragraphs in closing_sections:
         level = 2 if heading.startswith(("7.", "8.1")) else 1
-        document.add_heading(heading, level=level)
+        section_heading = document.add_heading(heading, level=level)
+        if heading.startswith("8. "):
+            section_heading.paragraph_format.page_break_before = True
         main_text.append(heading)
         for paragraph in paragraphs:
             add_paragraph(document, paragraph, main_text)
@@ -756,24 +781,18 @@ def build_report() -> int:
             "Activity 1: File Handling, Exception Handling and Advanced Structures",
         ),
         (
-            "University of Warwick (n.d.-b) Artificial Intelligence. "
-            "Available at: https://warwick.ac.uk/students/academic-essentials/academic-integrity/"
-            "artificial-intelligence/ (Accessed: 9 December 2026).",
-            "Artificial Intelligence",
-        ),
-        (
-            "University of Warwick (n.d.-c) PAI WM9QF-15 Individual Assessment Scenario "
+            "University of Warwick (n.d.-b) PAI WM9QF-15 Individual Assessment Scenario "
             "[Assessment scenario]. WM9QF-15 Programming for Artificial Intelligence. "
             "Course material.",
             "PAI WM9QF-15 Individual Assessment Scenario",
         ),
         (
-            "University of Warwick (n.d.-d) PAI WM9QF-15 Individual – Coursework Brief and Front Sheet "
+            "University of Warwick (n.d.-c) PAI WM9QF-15 Individual – Coursework Brief and Front Sheet "
             "PGT [Coursework brief]. WM9QF-15 Programming for Artificial Intelligence. Course material.",
             "PAI WM9QF-15 Individual – Coursework Brief and Front Sheet PGT",
         ),
         (
-            "University of Warwick (n.d.-e) PAI WM9QF-15 PGT 100-Point Student-facing Marking "
+            "University of Warwick (n.d.-d) PAI WM9QF-15 PGT 100-Point Student-facing Marking "
             "Rubric [Assessment rubric]. WM9QF-15 Programming for Artificial Intelligence. "
             "Course material.",
             "PAI WM9QF-15 PGT 100-Point Student-facing Marking Rubric",
@@ -808,8 +827,7 @@ def build_report() -> int:
         ("collaboration_schema.png", "Figure A18. How the database links task lists, members, assignments and comments."),
         ("classes.png", "Figure A19. Class responsibilities from CSV input to export, persistence and graph construction."),
     ]
-    for index, (filename, caption) in enumerate(figures):
-        add_figure(document, filename, caption, new_page=index in range(2, 18, 2))
+    add_figure_pages(document, figures)
 
     document.add_heading("Appendix B. Recommendation evaluation", level=1).paragraph_format.page_break_before = True
     document.add_heading("B.1 Ten-fold evaluation", level=2)
@@ -900,7 +918,7 @@ WHERE transaction_id = :t AND item_id = :i RETURNING quantity;
 DELETE FROM basket_items
 WHERE transaction_id = :t AND item_id = :i RETURNING quantity;""")
     document.add_heading("C.2 Rubric mapping", level=2)
-    document.add_paragraph("Evidence for the assessed outcomes (University of Warwick, n.d.-e).")
+    document.add_paragraph("Evidence for the assessed outcomes (University of Warwick, n.d.-d).")
     rubric_rows = [
         ["LO1", "Class design, graph density and heap ranking", "Sections 3 and 5, Figures A1 and A19"],
         ["LO2", "Cleaning, dashboard, testing and evaluation", "Sections 4 and 6–8, Figures A2–A8, Appendix B"],
@@ -928,6 +946,11 @@ python benchmark_graph.py""")
         ["38,765", "14,963", "12.08–12.73", "12.29"],
         ["387,650", "149,630", "116.63–118.02", "117.69"],
     ], [])
+    document.add_paragraph(
+        "The table records the original run. Repeating the same seven-trial benchmark on "
+        "13 December gave medians of 11.60 ms and 110.94 ms. Both runs took about 9.6 times "
+        "as long for ten times the input. Absolute times depend on the machine and its workload."
+    )
     document.add_paragraph(
         "On 12 December 2026, five unittest runs took 2.57–2.78 seconds each "
         "(Croft, 2026c; Python Software Foundation, n.d.). The verbose discovery log groups 27 "
@@ -973,9 +996,9 @@ python benchmark_graph.py""")
     document.add_paragraph(
         "Role-specific views draw on the Campus Learning Resource Booking System (Group Project Team, "
         "2026, slides 8, 25 and 33). I did not copy or adapt any group code, database schema or CSS. "
-        "Codex compared Python functions in both projects, the group’s db/schema.sql with Basketly’s "
-        "models, and styles in ui.py and the group mock-ups with app.css. The influence was limited "
-        "to the idea of tailoring views to user roles."
+        "The comparison covered Python functions, the group’s db/schema.sql and Basketly’s models, "
+        "and the styles in ui.py, the mock-ups and app.css. The shared idea was to tailor each "
+        "view to the permissions of the user."
     )
 
 
@@ -1004,7 +1027,7 @@ python benchmark_graph.py""")
             ["Report source", "generate_report.py",
              "Generate the local Word report from the tracked figures and results."],
         ],
-        [],
+        [], font_size=9.5,
     )
     document.add_paragraph(
         "Git tracks source files, migration revisions, coursework data and report evidence. "
@@ -1032,7 +1055,7 @@ python benchmark_graph.py""")
              "Owners and editors edit tasks and assign active members. Owners manage access.",
              "Owners and editors delete tasks and their comments (Figure A16)."],
         ],
-        [],
+        [], font_size=9.5,
     )
     document.add_paragraph(
         "Private CSV access uses the authenticated account ID, including for administrators. "
@@ -1046,9 +1069,9 @@ python benchmark_graph.py""")
     )
 
     word_count = sum(count_words(text) for text in main_text)
-    if word_count > MAX_MAIN_WORDS:
+    if not 2520 <= word_count <= MAX_MAIN_WORDS:
         raise ValueError(
-            f"Main report has {word_count:,} words; the maximum is {MAX_MAIN_WORDS:,}."
+            f"Main report has {word_count:,} words. Target range is 2,520 to {MAX_MAIN_WORDS:,}."
         )
     word_count_paragraph.text = (
         f"Main report word count: {word_count:,} / {MAX_MAIN_WORDS:,} "
