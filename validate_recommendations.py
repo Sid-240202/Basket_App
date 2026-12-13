@@ -29,6 +29,8 @@ class FoldResult:
     queries: int
     graph_hits: int
     baseline_hits: int
+    short_lists: int
+    unseen_anchors: int
 
     @property
     def graph_rate(self) -> float:
@@ -71,6 +73,7 @@ def evaluate(folds: int = FOLDS) -> list[FoldResult]:
         unseen_item_baseline = set(popular[:LIMIT])
 
         graph_hits = baseline_hits = eligible_baskets = queries = 0
+        short_lists = unseen_anchors = 0
         for basket in test:
             items = set(basket)
             if len(items) < 2:
@@ -79,7 +82,10 @@ def evaluate(folds: int = FOLDS) -> list[FoldResult]:
             queries += len(items)
             for anchor in items:
                 targets = items - {anchor}
-                graph_hits += bool(targets.intersection(graph_suggestions.get(anchor, ())))
+                suggestions = graph_suggestions.get(anchor, ())
+                short_lists += len(suggestions) < LIMIT
+                unseen_anchors += anchor not in frequency
+                graph_hits += bool(targets.intersection(suggestions))
                 baseline_hits += bool(
                     targets.intersection(baseline_suggestions.get(anchor, unseen_item_baseline))
                 )
@@ -96,6 +102,8 @@ def evaluate(folds: int = FOLDS) -> list[FoldResult]:
                 queries=queries,
                 graph_hits=graph_hits,
                 baseline_hits=baseline_hits,
+                short_lists=short_lists,
+                unseen_anchors=unseen_anchors,
             )
         )
     return results
@@ -116,6 +124,8 @@ def main() -> None:
     for row in results:
         print(f"{row.fold:>4}  {row.test_baskets:>12,}  {row.queries:>7,}  "
               f"{row.graph_rate:>11.2%}  {row.baseline_rate:>16.2%}")
+    print(f"Queries with fewer than {LIMIT} graph suggestions: {sum(r.short_lists for r in results)}")
+    print(f"Of these, anchors unseen in training: {sum(r.unseen_anchors for r in results)}")
     print(f"Wrote {destination.relative_to(ROOT)}")
 
 

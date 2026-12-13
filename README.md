@@ -71,6 +71,11 @@ Popularity counts training baskets containing each product. Both methods
 exclude the selected product. The graph returns only observed neighbours
 and leaves any remaining slots empty.
 
+The script prints how often the graph returned fewer than five suggestions.
+The CSV column `short_lists` counts those queries per fold. The column
+`unseen_anchors` counts the subset whose selected product never appeared
+in training. The ten-fold totals are 18 and 2 respectively.
+
 The [dashboard](screenshots/dashboard.png) shows all 24 months of the supplied
 data. For [whole milk](screenshots/relationships.png), the five leading partners
 are other vegetables (222 baskets), rolls/buns (209), soda (174), yogurt (167)
@@ -88,7 +93,8 @@ python -m pip install 'python-docx>=1.2,<2'
 python generate_report.py
 ```
 
-The Word report is generated in the ignored `submission/` directory.
+The generator writes `build/Basketly_Draft.docx` with the report text and figures.
+It excludes the course front sheet and leaves the final PDF in `submission/` untouched.
 
 ## App workflows
 

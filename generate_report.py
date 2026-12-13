@@ -21,7 +21,7 @@ from validate_recommendations import FOLDS, SEED, evaluate
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 DEFAULT_CSV = PROJECT_ROOT / "data" / "Supermarket_dataset_PAI.csv"
-OUTPUT_PATH = PROJECT_ROOT / "submission" / "PAI_Basket_Analytics_Report.docx"
+OUTPUT_PATH = PROJECT_ROOT / "build" / "Basketly_Draft.docx"
 GITHUB_REPOSITORY_URL = "https://github.com/Sid-240202/Basket_App"
 INK = RGBColor(32, 45, 45)
 GREEN = RGBColor(29, 78, 68)
@@ -308,8 +308,8 @@ def build_report() -> int:
                 "The brief asks for a repeatable path from a three-column CSV to an explanation of "
                 "purchasing behaviour (University of Warwick, n.d.-c). The import must validate dates and "
                 "names, preserve quantities and store linked records. Staff need to query, visualise and "
-                "export purchases. Administrators also need to add, correct and delete them. A useful "
-                "acceptance check is that importing the same file twice gives the same totals."
+                "export purchases. Administrators also need to add, correct and delete them. Refreshing "
+                "the same file must preserve the totals. Section 7 describes the repeat-import test."
             ),
             (
                 "Reliability matters most at refresh time. An empty import must leave the existing data "
@@ -368,11 +368,15 @@ def build_report() -> int:
                 "(Croft, 2026b). Figures A13 and A18 show the purchase, account and task tables."
             ),
             (
-                "Fixed-width ISO text keeps existing exports compatible and sorts chronologically. Revision "
-                "0005 checks the YYYY-MM-DD format and casts to DATE to reject impossible dates. A native "
-                "DATE column would simplify date arithmetic. On a local copy, the upgrade retained 14,963 "
+                "Figure A13 shows transactions.purchase_date as TEXT at revision 0003. "
+                "Revision 0005 keeps that type. "
+                "A new CHECK constraint requires YYYY-MM-DD and uses a temporary DATE cast to reject "
+                "impossible dates. ISO text sorts chronologically. Changing the column itself to DATE "
+                "would simplify date arithmetic. On a local copy, the upgrade retained 14,963 "
                 "transactions and 38,765 units. The member and date indexes served selective lookups in "
-                "Appendix C.1. An item index supports joins."
+                "Appendix C.1. An item index supports joins. The date lookup matched 23 rows and the "
+                "member lookup matched ten. A monthly chart reads the whole period, so these plans "
+                "give little indication of how quickly the chart will load."
             ),
             (
                 "Import replaces the shared records in one transaction. Adding an existing line increases "
@@ -460,8 +464,11 @@ def build_report() -> int:
         (
             "7. Testing and Debugging",
             (
-                "Five runs each passed all 39 tests, including 27 against disposable PostgreSQL 17.11 and "
-                "12 database-free tests (Figure A6). In Figure A7, "
+                "Figure A6 records five runs of 39 passing tests. Appendix C.4 breaks down the suite by "
+                "test class. In a subsequent run, the extended API test "
+                "test_admin_import_supports_all_analyst_analytics_and_filters imported the same fixture "
+                "twice. Both imports returned five units, two baskets, three products and two members. "
+                "In Figure A7, "
                 "test_import_normalizes_names_and_preserves_repeated_rows_as_quantity checks that two milk "
                 "rows survive as two units. The test_graph_recommends_items_sharing_the_most_baskets case "
                 "checks that the same basket adds only one bread–milk edge. The SQL query independently "
@@ -528,8 +535,15 @@ def build_report() -> int:
             f"heavily because they generate more queries. Both methods excluded the known product.",
             "The baseline ranks products by training baskets containing them, breaking ties alphabetically. "
             "The graph returns only observed neighbours, with no popularity fallback. In ten folds it "
-            "offered fewer than five suggestions for 18 queries, including two with unseen products. "
-            "That small shortfall cannot explain the full gap.",
+            f"offered fewer than five suggestions for {sum(r.short_lists for r in folds)} queries, "
+            f"including {sum(r.unseen_anchors for r in folds)} with unseen products (Appendix B.1). "
+            f"Filling every spare slot could recover at most {sum(r.short_lists for r in folds)} of "
+            f"the {sum(r.baseline_hits - r.graph_hits for r in folds)} extra hits for popularity.",
+            "Consider a basket containing milk, bread and cheese. With milk as the known product, "
+            "suggesting either bread or cheese earns one hit. Suggesting both still earns one. A very "
+            "common product can therefore earn many hits even when it has little connection to the "
+            "known item. This helps explain why a graph that describes purchases accurately can lose "
+            "to a ranking that ignores the item altogether.",
             f"Popularity averaged {baseline_mean:.2%} Hit@5 against {graph_mean:.2%} across {FOLDS} folds. "
             f"Its paired advantage ranged from {min(gaps):.2f} to {max(gaps):.2f} percentage points "
             f"(mean {mean(gaps):.2f}). The five-fold check agreed. Appendix B reports the sample standard "
@@ -552,19 +566,22 @@ def build_report() -> int:
         ),
         (
             "8.1 AI use and verification",
-            "The brief permits AI collaboration and requires critical review (University of Warwick, n.d.-d). "
-            "I used ChatGPT and OpenAI Codex to help design and implement Basketly, draft and revise the "
-            "report, check references and capture evidence. Assistance included the evaluation script, "
-            "tests, date handling, account controls and shared tasks. An earlier Basketly draft also records "
-            "GitHub Copilot support for design and selected code.",
-            "The audit I supplied checked the CSV figures, screenshots and citations and included an approximate "
-            "Hit@5 calculation in a separate scratch implementation. I asked Codex to address the discrepancies. "
-            "Codex then rebuilt the fold counts independently from the raw CSV, checked the leading pair "
-            "with SQL and corrected the chart and stale recommendations. The audit changed the interpretation "
-            "of the milk pairing. The revised text reports lift and explains why the pair occurs less "
-            "often than expected. The figures distinguish test records from course data. Appendix C.7 "
-            "credits the group design influence. This disclosure records the AI contribution in line "
-            "with university guidance (University of Warwick, n.d.-b).",
+            "In line with the AI disclosure guidance (University of Warwick, n.d.-b), I distinguish "
+            "my decisions from the checks performed by each tool. I used ChatGPT and OpenAI Codex "
+            "for design, implementation, testing, evidence capture and "
+            "report drafting. Their contributions included date handling, account controls, team tasks "
+            "and the recommendation evaluation. My earlier Basketly disclosure also records GitHub Copilot "
+            "assistance with design and selected code.",
+            "I used Claude to audit the draft. Claude checked the CSV figures, screenshots and citations "
+            "and approximated Hit@5 separately. Its findings prompted the lift calculation, the 2014–2015 "
+            "comparison, graph density, construction benchmark and database query plans.",
+            "I identified the main individual brief, supplied the Tabula requirements and asked for "
+            "evidence of repeat imports and short recommendation lists. I also requested a clearer "
+            "explanation of the date constraint. I made no edits myself to the report, code or dataset. "
+            "Codex made the revisions, reran the tests and compared the SQL pair count with the graph. "
+            "It also recomputed the folds from the CSV using a separate implementation and fixed the "
+            "stale recommendations and truncated chart. These were automated checks. The brief requires "
+            "me to critically evaluate and modify AI output (University of Warwick, n.d.-d).",
         ),
         (
             "9. Critical Reflection and Future Improvements",
@@ -822,6 +839,15 @@ def build_report() -> int:
         f"The evaluation scored {sum(fold.eligible_baskets for fold in folds):,} baskets and "
         f"{sum(fold.queries for fold in folds):,} queries. The paired gap uses unrounded rates."
     )
+    document.add_paragraph(
+        "Run python validate_recommendations.py for the ten-fold totals below. In "
+        "data/recommendation_cross_validation.csv, sum short_lists and unseen_anchors separately. "
+        "The second count is a subset of the first."
+    )
+    add_code(document, (
+        f"Queries with fewer than 5 graph suggestions: {sum(r.short_lists for r in folds)}\n"
+        f"Of these, anchors unseen in training: {sum(r.unseen_anchors for r in folds)}"
+    ))
     document.add_heading("B.2 Five-fold confirmation", level=2)
     document.add_paragraph(
         "The five-fold run uses the same dataset, member grouping, seed and Hit@5 calculation. "
@@ -839,7 +865,7 @@ def build_report() -> int:
         f"Five-fold mean Hit@5 was {mean(r.graph_rate for r in five_folds):.2%} for the graph and "
         f"{mean(r.baseline_rate for r in five_folds):.2%} for popularity. A separate implementation "
         "read the raw CSV, counted ordered pairs directly and fully sorted the candidates. It matched "
-        "all 15 rows of the two evaluation CSVs, including both hit totals and query counts."
+        "the hit totals and query counts in all 15 rows of the two evaluation CSVs."
     )
 
     document.add_heading("Appendix C. SQL and implementation evidence", level=1).paragraph_format.page_break_before = True
@@ -903,16 +929,18 @@ python benchmark_graph.py""")
         ["387,650", "149,630", "116.63–118.02", "117.69"],
     ], [])
     document.add_paragraph(
-        "On 12 December 2026, five unittest discovery runs completed in 2.57–2.78 seconds each "
-        "(Croft, 2026c; Python Software Foundation, n.d.). Coverage included CRUD, filters, account "
-        "permissions, private records and migration of existing data. The suite logged deprecation "
+        "On 12 December 2026, five unittest runs took 2.57–2.78 seconds each "
+        "(Croft, 2026c; Python Software Foundation, n.d.). The verbose discovery log groups 27 "
+        "PostgreSQL tests into AuthenticationApiTests (14), BasketRepositoryTests (7) and "
+        "SupabaseMigrationTests (6). The 12 database-free tests cover configuration (5), security "
+        "(4), the pipeline (2) and frontend assets (1). All 39 passed again on 13 December with the "
+        "repeat-import assertion. The suite logged deprecation "
         "warnings for the test client and HTTP 422 constant. Targeted reruns in Figures A8 and A9 "
         "suppress warnings. The date test accepts 29 February 2016 and rejects 29 February 2015."
     )
     document.add_paragraph(
-        "The browser check counted 24 plotted points from January 2014 to December 2015, then forced "
-        "two recommendation responses to arrive out of order. The revised interface kept the latest "
-        "selection. The graph creates nodes before counting edges, so isolated products remain present."
+        "The browser check counted 24 points and forced responses to arrive out of order. "
+        "The latest selection remained visible."
     )
     document.add_heading("C.5 Implementation and data integrity", level=2)
     document.add_paragraph(
@@ -943,11 +971,11 @@ python benchmark_graph.py""")
         "including evidence_user, demo_analyst, review_owner and review_viewer."
     )
     document.add_paragraph(
-        "The Campus Learning Resource Booking System group presentation informed the distinction between "
-        "role-specific views, data visibility and administrator review (Group Project Team, 2026, slides "
-        "8, 25 and 33). Basketly implements these ideas through analyst and administrator accounts and "
-        "list permissions. A comparison of the local Python sources found no identical multi-line "
-        "function definitions."
+        "Role-specific views draw on the Campus Learning Resource Booking System (Group Project Team, "
+        "2026, slides 8, 25 and 33). I did not copy or adapt any group code, database schema or CSS. "
+        "Codex compared Python functions in both projects, the group’s db/schema.sql with Basketly’s "
+        "models, and styles in ui.py and the group mock-ups with app.css. The influence was limited "
+        "to the idea of tailoring views to user roles."
     )
 
 

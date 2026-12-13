@@ -281,7 +281,10 @@ class AuthenticationApiTests(unittest.TestCase):
             )
             with patch("basket_app.api.DEFAULT_CSV", source):
                 imported = self.client.post("/api/import", headers=admin)
+                refreshed = self.client.post("/api/import", headers=admin)
         self.assertEqual(imported.status_code, 200, imported.text)
+        self.assertEqual(refreshed.status_code, 200, refreshed.text)
+        self.assertEqual(refreshed.json()["summary"], imported.json()["summary"])
         self.assertEqual(imported.json()["repeated_rows"], 1)
         self.assertEqual(imported.json()["rejected_rows"], 1)
         expected = {

@@ -11,5 +11,7 @@ __pycache__/
 *.p12
 data/activity.log*
 /submission/
+/build/
+/.coursework-records/
 .DS_Store
 ~$*
