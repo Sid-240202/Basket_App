@@ -638,24 +638,27 @@ def build_report() -> int:
         ),
         (
             "8.1 Checking results against the data",
-            "I asked for evidence that refreshing the same file preserves the totals. A successful "
-            "HTTP response alone would miss a second import that doubled the quantities. The repeat "
-            "import test compares the summaries from both requests. The separate quantity test checks "
-            "the opposite risk, losing a genuine second unit when grouping rows.",
-            "I also wanted to know whether incomplete lists explained the graph’s lower score. "
-            "The fold exports in Appendix B make that explanation testable. Only 18 of 37,801 queries "
-            "had fewer than five suggestions. Even under the most generous assumption about the missing "
-            "slots, almost all of the gap remains. I would therefore investigate the ranking criterion "
-            "before adding a fallback.",
-            "A second implementation counted ordered pairs directly from the CSV and sorted every "
-            "candidate. It reproduced the hit totals for each fold. Both implementations still assume "
-            "one basket per member per day, so agreement cannot resolve whether two visits were merged.",
+            "I requested evidence for the repeat import and the short recommendation lists. OpenAI Codex "
+            "extended the import test and ran the suite. Both imports returned the same totals. A separate "
+            "test confirmed that two milk rows within one import still counted as two units.",
+            "Codex added per-fold counts to the exports in Appendix B. Only 18 of 37,801 queries returned "
+            "fewer than five suggestions. Filling every empty slot could therefore close at most 18 of "
+            "the 647 hits separating the rankings.",
+            "Codex also wrote and ran a second implementation that counted ordered pairs from the CSV "
+            "and sorted all candidates. It matched the hit totals in every fold. Both implementations "
+            "group visits by member and day, so neither can distinguish two visits on the same day.",
         ),
         (
             "8.2 AI disclosure",
-            "I used AI for planning and collaboration on the code and report. GitHub Copilot helped "
-            "with design and coding. AI also assisted with drafting, testing and revisions. Checks "
-            "against the CSV and SQL results informed corrections to the charts and recommendations.",
+            "I used ChatGPT for planning and drafting, GitHub Copilot for design and coding, and "
+            "OpenAI Codex for implementation, testing and report revisions. Claude audited the draft "
+            "against the CSV, screenshots and citations and estimated Hit@5 separately.",
+            "I requested corrections after the audit. Codex checked the SQL count of 222 against the "
+            "graph, restored all 24 months to the chart and fixed the display of outdated suggestions. "
+            "I made no direct edits to the report, code or dataset.",
+            "The report credits the supplied dataset and cites the group project’s design influence "
+            "(Appendix C.7). I did not copy or adapt its code, schema or CSS. The repository preserves "
+            "the revision history and tests for review.",
         ),
         (
             "9. Critical Reflection and Future Improvements",
