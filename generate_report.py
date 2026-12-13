@@ -6,7 +6,7 @@ from statistics import mean, stdev
 from xml.etree import ElementTree
 
 from docx import Document as create_document
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT, WD_TAB_LEADER
 from docx.enum.table import WD_TABLE_ALIGNMENT
 from docx.document import Document as DocumentType
 from docx.opc.constants import RELATIONSHIP_TYPE as RT
@@ -174,6 +174,40 @@ def add_repository_link(document: DocumentType) -> None:
     paragraph._p.append(link)
 
 
+def add_contents(document, summary):
+    """Use the same headings and page boundaries as the paginated report."""
+    title = summary.insert_paragraph_before("Table of contents")
+    title.paragraph_format.page_break_before = True
+    title.paragraph_format.space_after = Pt(24)
+    title.runs[0].font.size = Pt(25)
+    title.runs[0].font.bold = True
+    title.runs[0].font.color.rgb = GREEN
+    page = 3
+    for heading in list(document.paragraphs):
+        if not heading.style.name.startswith("Heading"):
+            continue
+        name = heading.text
+        if name.startswith(("SQL example", "B.", "C.")):
+            continue
+        if name.startswith("Appendix B."):
+            page += 5
+        elif name.startswith("Appendix D."):
+            page += 2
+        elif name != "Summary" and heading.paragraph_format.page_break_before:
+            page += 1
+        row = summary.insert_paragraph_before()
+        sub = heading.style.name == "Heading 2"
+        fmt = row.paragraph_format
+        fmt.left_indent = Mm(7 if sub else 0)
+        fmt.space_before = Pt(8 if name in ("References", "Appendix A. Figures and test evidence") else 0)
+        fmt.space_after = Pt(7)
+        fmt.tab_stops.add_tab_stop(Mm(176), WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
+        label = row.add_run(name)
+        label.bold = not sub
+        label.font.color.rgb = MUTED if sub else GREEN
+        row.add_run(f"\t{page}").bold = True
+
+
 def build_report() -> int:
     rows = DataLoader().load(DEFAULT_CSV)
     clean_result = DataCleaner().clean(rows)
@@ -273,25 +307,36 @@ def build_report() -> int:
 
     main_text: list[str] = []
     title = document.add_paragraph()
-    title.paragraph_format.space_after = Pt(5)
+    title.paragraph_format.space_before = Mm(55)
+    title.paragraph_format.space_after = Pt(8)
     run = title.add_run("Basketly")
     run.bold = True
-    run.font.size = Pt(32)
+    run.font.size = Pt(48)
     run.font.color.rgb = GREEN
     main_text.append(run.text)
     subtitle = document.add_paragraph("Supermarket Basket Analytics")
-    subtitle.runs[0].font.size = Pt(18)
+    subtitle.runs[0].font.size = Pt(23)
+    subtitle.paragraph_format.space_after = Pt(34)
+    border = OxmlElement("w:pBdr")
+    rule = OxmlElement("w:bottom")
+    for key, val in dict(val="single", sz="16", space="16", color="1D4E44").items():
+        rule.set(qn("w:" + key), val)
+    border.append(rule)
+    subtitle._p.get_or_add_pPr().append(border)
     main_text.append(subtitle.text)
     for text in (
         "WM9QF-15 Programming for Artificial Intelligence",
         "Individual reflective report · 14 December 2026",
     ):
         paragraph = document.add_paragraph(text)
+        paragraph.runs[0].font.size = Pt(13)
+        paragraph.paragraph_format.space_after = Pt(10)
         main_text.append(text)
     word_count_paragraph = document.add_paragraph("Main report word count: calculating…")
     word_count_paragraph.paragraph_format.space_after = Pt(10)
 
-    document.add_heading("Summary", level=1)
+    summary_heading = document.add_heading("Summary", level=1)
+    summary_heading.paragraph_format.page_break_before = True
     main_text.append("Summary")
     add_paragraph(
         document,
@@ -509,7 +554,7 @@ def build_report() -> int:
 
     for heading, *paragraphs in sections:
         section_heading = document.add_heading(heading, level=1)
-        if heading.startswith(("5.", "7.")):
+        if heading.startswith(("4.", "5.", "7.")):
             section_heading.paragraph_format.page_break_before = True
         main_text.append(heading)
         for paragraph in paragraphs:
@@ -607,6 +652,12 @@ def build_report() -> int:
             "one basket per member per day, so agreement cannot resolve whether two visits were merged.",
         ),
         (
+            "8.2 AI disclosure",
+            "I used AI for planning and collaboration on the code and report. GitHub Copilot helped "
+            "with design and coding. AI also assisted with drafting, testing and revisions. Checks "
+            "against the CSV and SQL results informed corrections to the charts and recommendations.",
+        ),
+        (
             "9. Critical Reflection and Future Improvements",
             "The graph explains shared demand well, yet popularity won every fold. I would pilot the "
             "simpler ranking first, then evaluate lift with a support threshold on later dates and report "
@@ -627,7 +678,7 @@ def build_report() -> int:
         ),
     ]
     for heading, *paragraphs in closing_sections:
-        level = 2 if heading.startswith(("7.", "8.1")) else 1
+        level = 2 if heading.startswith(("7.", "8.1", "8.2")) else 1
         section_heading = document.add_heading(heading, level=level)
         if heading.startswith("8. "):
             section_heading.paragraph_format.page_break_before = True
@@ -1073,10 +1124,11 @@ python benchmark_graph.py""")
         raise ValueError(
             f"Main report has {word_count:,} words. Target range is 2,520 to {MAX_MAIN_WORDS:,}."
         )
-    word_count_paragraph.text = (
-        f"Main report word count: {word_count:,} / {MAX_MAIN_WORDS:,} "
-        "(title through conclusion, including SQL and table)"
-    )
+    word_count_paragraph.text = f"Main report word count: {word_count:,} / {MAX_MAIN_WORDS:,}"
+    word_count_paragraph.paragraph_format.space_before = Pt(32)
+    word_count_paragraph.runs[0].font.color.rgb = GREEN
+    word_count_paragraph.runs[0].bold = True
+    add_contents(document, summary_heading)
     OUTPUT_PATH.parent.mkdir(exist_ok=True)
     update_word_metadata(document)
     document.save(str(OUTPUT_PATH))
